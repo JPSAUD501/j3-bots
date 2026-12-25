@@ -131,8 +131,9 @@ const pageLine = (page: BrowserPageState): string => {
   const at = page.title === "" ? page.url : `${page.url} (${page.title})`;
   const failed =
     page.loadError === null ? "" : `, which did not load: ${page.loadError.description}`;
+  const plain = page.notSecure === true ? ", over a connection that is not secure" : "";
   const dialog = page.dialog === null ? "" : `; a ${page.dialog.kind} dialog waits`;
-  return `at ${at}${failed}${dialog}`;
+  return `at ${at}${failed}${plain}${dialog}`;
 };
 
 /**

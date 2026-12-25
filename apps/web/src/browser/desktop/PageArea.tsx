@@ -428,6 +428,7 @@ function NewTab({
 
 /** What each cause says: its title names the site, but for a computer with no internet. */
 const FAILED_TITLE: Record<Exclude<FailedCause, "offline">, KeyWith<"site">> = {
+  unsecured: "desktopBrowser.loading.unsecured.title",
   certificate: "desktopBrowser.loading.certificate.title",
   notFound: "desktopBrowser.loading.notFound.title",
   refused: "desktopBrowser.loading.refused.title",
@@ -438,6 +439,7 @@ const FAILED_TITLE: Record<Exclude<FailedCause, "offline">, KeyWith<"site">> = {
 };
 
 const FAILED_BODY: Record<FailedCause, KeyWith> = {
+  unsecured: "desktopBrowser.loading.unsecured.body",
   certificate: "desktopBrowser.loading.certificate.body",
   notFound: "desktopBrowser.loading.notFound.body",
   refused: "desktopBrowser.loading.refused.body",
@@ -493,7 +495,7 @@ function Failed({
 }) {
   const { t } = useI18n();
   const [advanced, setAdvanced] = useState(false);
-  const cause = failedCause(failed.code);
+  const cause = failedCause(failed);
   const site = hostOf(failed.url) || failed.url;
   const error = (
     <p className="font-mono break-all">
@@ -501,6 +503,21 @@ function Failed({
       <br />
       {failed.url}
     </p>
+  );
+  const leave = (
+    <Button
+      variant="primary"
+      onClick={() =>
+        // A tab opened at the site has nowhere to go back to: it closes.
+        command(tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref })
+      }
+    >
+      {t(
+        cause === "unsecured"
+          ? "desktopBrowser.loading.unsecured.back"
+          : "desktopBrowser.loading.backToSafety",
+      )}
+    </Button>
   );
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -510,7 +527,26 @@ function Failed({
           : t(FAILED_TITLE[cause], { site })}
       </h2>
       <p className="max-w-sm text-sm text-pretty text-muted-foreground">{t(FAILED_BODY[cause])}</p>
-      {cause === "certificate" ? (
+      {cause === "unsecured" ? (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button
+            variant="ghost-muted"
+            onClick={() => {
+              command({
+                _tag: "decideSite",
+                origin: new URL(failed.url).origin,
+                permission: "unsecured",
+                decision: "allow",
+                tab: tab.ref,
+              });
+              command({ _tag: "reload", tab: tab.ref });
+            }}
+          >
+            {t("desktopBrowser.loading.unsecured.continue")}
+          </Button>
+          {leave}
+        </div>
+      ) : cause === "certificate" ? (
         <>
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="ghost-muted" onClick={() => setAdvanced((open) => !open)}>
@@ -518,17 +554,7 @@ function Failed({
                 ? t("desktopBrowser.loading.certificate.hideAdvanced")
                 : t("desktopBrowser.loading.certificate.advanced")}
             </Button>
-            <Button
-              variant="primary"
-              onClick={() =>
-                // A tab opened at the site has nowhere to go back to: it closes.
-                command(
-                  tab.canGoBack ? { _tag: "back", tab: tab.ref } : { _tag: "close", tab: tab.ref },
-                )
-              }
-            >
-              {t("desktopBrowser.loading.backToSafety")}
-            </Button>
+            {leave}
           </div>
           {advanced && (
             <div className="mt-2 flex max-w-sm flex-col gap-2 text-left text-xs text-muted-foreground">

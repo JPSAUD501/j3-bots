@@ -178,6 +178,8 @@ export const relayPage = (
         params: unknown,
         sessionId: string,
       ) => {
+        // Held by the tab itself (secureFirst.ts): Playwright would let each go on as it hears of it.
+        if (method === "Fetch.requestPaused") return;
         if (method === "Page.javascriptDialogOpening" && speaks(params) && hooks.ownDialog())
           return;
         relay.event(method, params, sessionId === "" ? undefined : sessionId);

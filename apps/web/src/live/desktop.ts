@@ -32,6 +32,7 @@ import {
   BrowserDownloadsPage,
   type BrowserDownloadsRequest,
   BrowserHistoryPage,
+  BrowserCertificate,
   BrowserTabHistory,
   type BrowserHistoryRequest,
   BrowserSuggestion,
@@ -149,6 +150,8 @@ export interface DesktopBrowserBridge {
   readonly history: (request: BrowserHistoryRequest) => Promise<BrowserHistoryPage | null>;
   /** The downloads page's downloads; `null` when the app gave no answer the page understands. */
   readonly downloads: (request: BrowserDownloadsRequest) => Promise<BrowserDownloadsPage | null>;
+  /** The certificate `tab`'s page came with; `null` for a page with none, or with no answer. */
+  readonly certificate: (tab: BrowserTabRef) => Promise<BrowserCertificate | null>;
   /** `tab`'s own history, for its back and forward lists; `null` when the app gave no answer. */
   readonly tabHistory: (tab: BrowserTabRef) => Promise<BrowserTabHistory | null>;
   /** Tells the app who is on its tabs, for their pages to show the bots' pointers. */
@@ -533,6 +536,7 @@ const decodeGroupId = Schema.decodeUnknownOption(TabGroupId);
 const decodeSuggestions = Schema.decodeUnknownOption(Schema.Array(BrowserSuggestion));
 const decodeHistoryPage = Schema.decodeUnknownOption(BrowserHistoryPage);
 const decodeDownloadsPage = Schema.decodeUnknownOption(BrowserDownloadsPage);
+const decodeCertificate = Schema.decodeUnknownOption(BrowserCertificate);
 const decodeTabHistory = Schema.decodeUnknownOption(BrowserTabHistory);
 const encodeCommand = Schema.encodeSync(DesktopBrowserCommand);
 const encodePresence = Schema.encodeSync(BrowserPresence);
@@ -623,6 +627,10 @@ export const desktop: Desktop | null = Option.match(Option.fromNullOr(hostedBrid
         ask(() => bridge.browserSuggest(request), decodeSuggestions).then((answer) => answer ?? []),
       history: (request) => ask(() => bridge.browserHistory(request), decodeHistoryPage),
       downloads: (request) => ask(() => bridge.browserDownloads(request), decodeDownloadsPage),
+      certificate: (tab) =>
+        ask(() => bridge.browserCertificate(tab), decodeCertificate).then((certificate) =>
+          certificate === null || certificate.tab !== tab ? null : certificate,
+        ),
       tabHistory: (tab) =>
         ask(() => bridge.browserTabHistory(tab), decodeTabHistory).then((history) =>
           history === null || history.tab !== tab ? null : history,

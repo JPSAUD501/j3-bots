@@ -143,11 +143,12 @@ export const AskedPermission = Schema.Literals([
 export type AskedPermission = typeof AskedPermission.Type;
 
 /**
- * What a site may be allowed: what it asks for, and `popups`, the windows no
- * one's click led, which it never asks about: they are blocked until the
- * person allows them.
+ * What a site may be allowed: what it asks for, and what it never asks
+ * about, which it has none of until the person allows it: `popups`, the
+ * windows no one's click led, and `unsecured`, to open with no secure
+ * connection, for a site that gives none.
  */
-export const SitePermission = Schema.Literals([...AskedPermission.literals, "popups"]);
+export const SitePermission = Schema.Literals([...AskedPermission.literals, "popups", "unsecured"]);
 export type SitePermission = typeof SitePermission.Type;
 
 /** The person's decision for a site: it may, or it may not. A site with none asks. */
@@ -526,6 +527,8 @@ export const DesktopBrowserTab = Schema.Struct({
    * network error (`code`, negative, and its name, as `ERR_CONNECTION_REFUSED`).
    * `proceed`, for a certificate error, says whether the person may go on to
    * the site anyway (`CertificateProceed`); `null` for any other error.
+   * `unsecured`: the site gave no secure connection, and its page waits for the person to go on
+   * to it without one, which the `unsecured` permission allows.
    */
   failed: Schema.NullOr(
     Schema.Struct({
@@ -533,6 +536,7 @@ export const DesktopBrowserTab = Schema.Struct({
       code: Schema.Int,
       error: Text(256),
       proceed: Schema.NullOr(CertificateProceed),
+      unsecured: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     }),
   ),
   /**
@@ -1647,6 +1651,16 @@ export const BrowserTabHistory = Schema.Struct({
   active: Index,
 });
 export type BrowserTabHistory = typeof BrowserTabHistory.Type;
+
+/** The certificate the page a tab shows came with: whose it is, who issued it, and its dates, in milliseconds. */
+export const BrowserCertificate = Schema.Struct({
+  tab: BrowserTabRef,
+  name: Text(256),
+  issuer: Text(256),
+  from: Schema.Finite,
+  to: Schema.Finite,
+});
+export type BrowserCertificate = typeof BrowserCertificate.Type;
 
 /**
  * A browser shortcut pressed while a tab's page had the keys: the page of

@@ -481,6 +481,14 @@ export function sampleDesktopBrowser(
         ),
       });
     },
+    certificate: (tab) =>
+      Promise.resolve({
+        tab,
+        name: "example.com",
+        issuer: "Sample Trust",
+        from: Date.UTC(2026, 9, 12),
+        to: Date.UTC(2027, 0, 10),
+      }),
     // A tab that can go back came from a new tab's blank page.
     tabHistory: (ref) => {
       const tab = state.tabs.find((each) => each.ref === ref);

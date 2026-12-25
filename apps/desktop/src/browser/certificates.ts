@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- a certificate is read with node:crypto, which Effect has no API for.
+import { X509Certificate } from "node:crypto";
 import type { BrowserTabRef } from "@j3-bots/contracts";
 import type { CertificateProceed } from "@j3-bots/desktop-bridge";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { net, type Session, type WebContents } from "electron";
 import type { PageDialogs } from "./pageDialogs.ts";
 
@@ -77,7 +81,7 @@ const passKey = (fingerprint: string, error: string) => `${fingerprint} ${error}
  * Asked of the cache alone, any other request ends in the cache, so nothing
  * goes on the network.
  */
-const usesHsts = (session: Session, hostname: string): Effect.Effect<boolean> =>
+export const usesHsts = (session: Session, hostname: string): Effect.Effect<boolean> =>
   Effect.callback<boolean>((resume) => {
     const literal = hostname.includes(":") ? `[${hostname}]` : hostname;
     const request = net.request({
@@ -112,6 +116,47 @@ const usesHsts = (session: Session, hostname: string): Effect.Effect<boolean> =>
       request.abort();
     });
   });
+
+const decodeChain = Schema.decodeUnknownOption(
+  Schema.Struct({ tableNames: Schema.NonEmptyArray(Schema.String) }),
+);
+
+/** The part of a certificate's name that tells most of whom it names: a site's name, an issuer's. */
+const partOf = (name: string, parts: ReadonlyArray<string>) => {
+  const lines = name.split("\n");
+  const found = parts
+    .map((part) => lines.find((line) => line.startsWith(`${part}=`))?.slice(part.length + 1))
+    .find((value) => value !== undefined && value !== "");
+  return (found ?? "").slice(0, 256);
+};
+
+/**
+ * The certificate the page `contents` shows came with, `null` for a page that
+ * came with none. The debugger gives it, DER in base64, the site's own first,
+ * while its Network domain is on, which the tab's driver turns on
+ * (**verified** on Linux, Electron 44).
+ */
+export const certificateOf = async (contents: WebContents) => {
+  const url = URL.parse(contents.getURL());
+  if (url?.protocol !== "https:" || !contents.debugger.isAttached()) return null;
+  const chain = await contents.debugger
+    .sendCommand("Network.getCertificate", { origin: url.origin })
+    .then(decodeChain, () => Option.none());
+  if (Option.isNone(chain)) return null;
+  try {
+    const { subject, issuer, validFromDate, validToDate } = new X509Certificate(
+      Buffer.from(chain.value.tableNames[0], "base64"),
+    );
+    return {
+      name: partOf(subject, ["CN", "O"]) || url.hostname.slice(0, 256),
+      issuer: partOf(issuer, ["O", "CN"]),
+      from: validFromDate.getTime(),
+      to: validToDate.getTime(),
+    };
+  } catch {
+    return null;
+  }
+};
 
 export const makePageCertificates = (options: {
   readonly changed: () => void;

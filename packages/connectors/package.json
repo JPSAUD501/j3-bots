@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./address": {
+      "types": "./src/address.ts",
+      "import": "./src/address.ts"
+    },
     "./guard": {
       "types": "./src/guard.ts",
       "import": "./src/guard.ts"

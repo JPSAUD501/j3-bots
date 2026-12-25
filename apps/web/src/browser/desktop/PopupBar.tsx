@@ -6,6 +6,7 @@ import {
 } from "@j3-bots/desktop-bridge";
 import type { ReactNode } from "react";
 import { useUnderControls } from "../../live/windowControls";
+import type { DesktopBrowserBridge } from "../../live/desktop";
 import { Security, ShownAddress } from "./AddressBar";
 import { TabSiteInfo } from "./permissions/SiteInfo";
 
@@ -14,12 +15,14 @@ import { TabSiteInfo } from "./permissions/SiteInfo";
 // Chrome's, so whose page it is always shows. The window's controls share it.
 
 export function PopupBar({
+  bridge,
   tab,
   chip,
   trailing,
   command,
   onCover,
 }: {
+  readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab | null;
   /** What the site asks while it waits. */
   readonly chip: ReactNode;
@@ -35,7 +38,9 @@ export function PopupBar({
       className="window-row flex shrink-0 items-center gap-1.5 border-b border-border bg-sidebar text-sm text-foreground window-px-3"
       style={{ height: CONTROLS_ROW.webApp }}
     >
-      {tab !== null && <TabSiteInfo key={tab.ref} tab={tab} command={command} onCover={onCover} />}
+      {tab !== null && (
+        <TabSiteInfo key={tab.ref} bridge={bridge} tab={tab} command={command} onCover={onCover} />
+      )}
       {chip}
       <Security tab={tab} led={tab !== null && tab.site !== null} />
       <span className="min-w-0 flex-1 truncate" title={url}>

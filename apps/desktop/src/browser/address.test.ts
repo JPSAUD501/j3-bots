@@ -10,6 +10,9 @@ describe("what the address bar opens", () => {
     assert.strictEqual(typedAddress(" http://example.com/a?b ", ENGINE), "http://example.com/a?b");
     assert.strictEqual(typedAddress("localhost:5173/x", ENGINE), "http://localhost:5173/x");
     assert.strictEqual(typedAddress("http://intranet", ENGINE), "http://intranet/");
+    assert.strictEqual(typedAddress("192.168.0.1", ENGINE), "http://192.168.0.1/");
+    assert.strictEqual(typedAddress("nas.local:5000", ENGINE), "http://nas.local:5000/");
+    assert.strictEqual(typedAddress("8.8.8.8", ENGINE), "https://8.8.8.8/");
   });
 
   it("searches for words, and for one word that is no host, with the engine given", () => {

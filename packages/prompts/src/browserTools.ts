@@ -431,7 +431,7 @@ export const browserTools = {
     [
       "Open a new tab, at `url` or blank. It becomes your current tab.",
       "It opens in the J3 Bots app your user used last, which they may be looking at, or on the server when no app is open: use `background` unless they want to watch.",
-      "Returns the page once it is ready as `readiness` says: its tab ref, address, title, and any load error, dialog or passkey request.",
+      "Returns the page once it is ready as `readiness` says: its tab ref, address, title, and any load error, dialog or passkey request. `notSecure` says it came over a connection that anyone on the way can read or change, here and wherever you get a page: put nothing private in it.",
     ],
     BrowserOpenToolInput,
   ),

@@ -298,6 +298,7 @@ describe("the desktop bridge", () => {
       browserSuggest: call,
       browserHistory: call,
       browserDownloads: call,
+      browserCertificate: call,
       browserTabHistory: call,
       browserReaderLook: call,
       browserReaderLookNow: call,

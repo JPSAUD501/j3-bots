@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- The network's sites are plain node:http and node:https servers.
+import * as NodeHttp from "node:http";
+import * as NodeHttps from "node:https";
+import * as NodeNet from "node:net";
 import { CommandId, ServerOrigin } from "@j3-bots/contracts";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
@@ -23,7 +27,9 @@ import {
 // What the desktop app's browser keeps a page from doing to the person: a
 // window no one's click led is blocked, and listed under an icon at the end
 // of the address, while the one a click opens for a sign-in is a small window
-// of its own, which answers the page that opened it and closes itself. Needs
+// of its own, which answers the page that opened it and closes itself. A page
+// at a plain address is asked for securely first; a site with no secure
+// connection opens once the person goes on to it, and from then on. Needs
 // the web client built and a display (`xvfb-run`), as the smoke does. No real
 // site is touched.
 
@@ -48,9 +54,13 @@ const serve = (path: string) =>
 /** Clicks the button of the page at `address`, as the window system gives the page a click. */
 const clickIn = (app: ElectronApplication, address: string) =>
   Effect.promise(() =>
-    app.evaluate(({ webContents }, address) => {
+    app.evaluate(async ({ webContents }, address) => {
       const contents = webContents.getAllWebContents().find((each) => each.getURL() === address);
       if (contents === undefined || contents.isLoading()) return false;
+      // Chromium drops a click on a page it has not drawn yet.
+      await contents.executeJavaScript(
+        "new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(() => drawn(0))))",
+      );
       const at = { x: 50, y: 50, button: "left", clickCount: 1 } as const;
       contents.sendInputEvent({ type: "mouseDown", ...at });
       contents.sendInputEvent({ type: "mouseUp", ...at });
@@ -67,7 +77,7 @@ const clickIn = (app: ElectronApplication, address: string) =>
   );
 
 /** The page of the browser's window that shows `address` to read, with no tabs: a pop-up's. */
-const popupWindow = (app: ElectronApplication) =>
+const popupWindow = (app: ElectronApplication, address: string) =>
   Effect.promise(async () => {
     for (const page of app.windows()) {
       if (page.isClosed() || URL.parse(page.url())?.pathname !== "/browser") continue;
@@ -78,7 +88,7 @@ const popupWindow = (app: ElectronApplication) =>
       if (
         tabs === 0 &&
         (await page
-          .getByTitle(/\/sign-in$/)
+          .getByTitle(address)
           .count()
           .catch(() => 0)) > 0
       )
@@ -94,6 +104,76 @@ const popupWindow = (app: ElectronApplication) =>
     Effect.timeout(STEP),
     Effect.orDie,
   );
+
+const titled = (title: string, body = "") =>
+  `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
+
+/** `server` on a free loopback port, closed with the scope; answers its port. */
+const listening = (server: NodeNet.Server) =>
+  Effect.acquireRelease(
+    Effect.callback<number>((resume) => {
+      server.once("error", (cause) => resume(Effect.die(cause)));
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        resume(
+          address === null || typeof address === "string"
+            ? Effect.die("not an IP listener")
+            : Effect.succeed(address.port),
+        );
+      });
+    }),
+    () => Effect.sync(() => server.close()),
+  );
+
+/**
+ * A network of the test's own, behind a proxy: `secure.example.com`, which
+ * answers over `https:`, and every other site, which answers over plain
+ * `http:` alone, with a button that runs what `does` has for its host.
+ * `inClear` has the addresses asked for with no secure connection.
+ */
+const network = (does: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const [cert, key] = yield* Effect.all([
+      fs.readFileString(Server.TEST_TLS.cert),
+      fs.readFileString(Server.TEST_TLS.key),
+    ]);
+    const secure = yield* listening(
+      NodeHttps.createServer({ cert, key }, (_request, response) =>
+        response.writeHead(200, { "content-type": "text/html" }).end(titled("Secure Shop")),
+      ),
+    );
+    const inClear: Array<string> = [];
+    const proxy = NodeHttp.createServer((request, response) => {
+      const url = request.url ?? "";
+      inClear.push(url);
+      const host = URL.parse(url)?.hostname ?? "";
+      response
+        .writeHead(200, { "content-type": "text/html" })
+        .end(titled(host, button(does[host] ?? "")));
+    });
+    proxy.on("connect", (request: NodeHttp.IncomingMessage, client: NodeNet.Socket) => {
+      client.on("error", () => client.destroy());
+      if (request.url !== "secure.example.com:443") {
+        client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+        return;
+      }
+      const site = NodeNet.connect(secure, "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 OK\r\n\r\n");
+        site.pipe(client);
+        client.pipe(site);
+      });
+      site.on("error", () => client.destroy());
+      client.on("close", () => site.destroy());
+    });
+    const port = yield* listening(proxy);
+    const args = [
+      `--proxy-server=http://127.0.0.1:${port}`,
+      // No name is looked up outside the test.
+      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
+    ];
+    return { inClear, args };
+  });
 
 /** The person's browser, paired with the test's server, and its window's page. */
 const personBrowser = (name: string, args: ReadonlyArray<string> = []) =>
@@ -151,7 +231,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
 
         yield* clickIn(app, `${site}/`);
-        const popup = yield* popupWindow(app);
+        const popup = yield* popupWindow(app, `${site}/sign-in`);
         const size = yield* Effect.promise(async () =>
           (await app.browserWindow(popup)).evaluate((own) => own.getContentSize()),
         );
@@ -162,6 +242,84 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await tab("Signed in").waitFor({ timeout: STEP });
           if (!popup.isClosed()) await popup.waitForEvent("close", { timeout: STEP });
         });
+      }),
+    180_000,
+  );
+
+  it.effect(
+    "asks for a page securely first, and keeps the person's word for a site that has no secure connection",
+    () =>
+      Effect.gen(function* () {
+        const { inClear, args } = yield* network({
+          "old.example.org": "location.href='http://older.example.net/'",
+          "older.example.net":
+            "window.open('http://secure.example.com/','shop','width=420,height=380')",
+        });
+        const home = yield* fakeSite(titled("Router"));
+        const { app, window, go, tab } = yield* personBrowser("secure", args);
+        // The site's certificate is the test's own, which no one trusts.
+        yield* Effect.promise(() =>
+          app.evaluate(({ session }) =>
+            session
+              .fromPartition("persist:j3-browser")
+              .setCertificateVerifyProc((_request, callback) => callback(0)),
+          ),
+        );
+        const warning = (site: string) =>
+          window.getByRole("heading", { name: `${site} doesn’t offer a secure connection` });
+        const info = window.getByRole("button", { name: "About this site" });
+
+        // Nothing on this computer or the person's own network is asked for securely.
+        yield* Effect.promise(async () => {
+          await go(`${home}/`);
+          await tab("Router").waitFor({ timeout: STEP });
+
+          await go("http://secure.example.com/");
+          await tab("Secure Shop").waitFor({ timeout: STEP });
+          await info.click({ timeout: STEP });
+          await window.getByRole("button", { name: "Connection is secure" }).click();
+          await window.getByText(Server.TEST_TLS.name).first().waitFor({ timeout: STEP });
+          await window.keyboard.press("Escape");
+
+          // A site with no secure connection waits for the person.
+          await go("http://old.example.org/");
+          await warning("old.example.org").waitFor({ timeout: STEP });
+          assert.deepStrictEqual(inClear, []);
+          await window.getByRole("button", { name: "Go back" }).click({ timeout: STEP });
+          await tab("Secure Shop").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Forward" }).click({ timeout: STEP });
+          await warning("old.example.org").waitFor({ timeout: STEP });
+          // Gone back to, it waits again, in its place of the tab's history.
+          await go(`${home}/`);
+          await tab("Router").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back" }).first().click({ timeout: STEP });
+          await warning("old.example.org").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Forward" }).click({ timeout: STEP });
+          await tab("Router").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back" }).first().click({ timeout: STEP });
+          await warning("old.example.org").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
+          await tab("old.example.org").waitFor({ timeout: STEP });
+          await info.click({ timeout: STEP });
+          await window.getByText("Connection is not secure").waitFor({ timeout: STEP });
+          await window.keyboard.press("Escape");
+        });
+
+        // A link is asked for as an address typed is, and the site before it opens as decided.
+        yield* clickIn(app, "http://old.example.org/");
+        yield* Effect.promise(async () => {
+          await warning("older.example.net").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Continue to site" }).click({ timeout: STEP });
+          await tab("older.example.net").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Back" }).first().click({ timeout: STEP });
+          await tab("old.example.org").waitFor({ timeout: STEP });
+          await window.getByRole("button", { name: "Forward" }).click({ timeout: STEP });
+          await tab("older.example.net").waitFor({ timeout: STEP });
+        });
+        yield* clickIn(app, "http://older.example.net/");
+        // The first page of a window it opens is, too.
+        yield* popupWindow(app, "https://secure.example.com/");
+        assert.isFalse(inClear.some((url) => url.includes("secure.example.com")));
       }),
     180_000,
   );

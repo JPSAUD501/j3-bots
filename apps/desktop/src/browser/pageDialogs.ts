@@ -108,8 +108,8 @@ type Going =
   | { readonly _tag: "close" }
   | { readonly _tag: "load"; readonly url: string }
   | { readonly _tag: "reload"; readonly skipCache: boolean }
-  /** Back or forward, to the page at `url`. */
-  | { readonly _tag: "history"; readonly url: string }
+  /** Back or forward, to the page at `url`: the history's entry `at`, where that is known. */
+  | { readonly _tag: "history"; readonly url: string; readonly at?: number }
   /** A frame of the page goes by the page's own doing: `session` is the debugger's for the frame, "" for the page's. */
   | {
       readonly _tag: "frame";
@@ -221,6 +221,14 @@ export interface PageDialogs {
   readonly stop: () => void;
   /** Loads the page again whatever it says. */
   readonly reload: () => void;
+  /** Whether the page is on its way by a form it sent, which no one could send again. */
+  readonly sending: () => boolean;
+  /**
+   * Has the page go on to `url` in place of where it is on its way to, a turn later, the same way:
+   * by the page's own doing where that is what takes it, so the site hears who asked. What it has
+   * to say against being left was heard already.
+   */
+  readonly goOn: (url: string) => void;
   /** Whether an alert or a confirm of the page's now is answered no at once, shown to no one. */
   readonly speaksUnseen: () => boolean;
   /**
@@ -464,6 +472,8 @@ export const watchPageDialogs = (
             else contents.reload();
           });
         case "history": {
+          const { at } = to;
+          if (at !== undefined) return go(to.url, () => navigationHistory.goToIndex(at));
           // The entry at that address nearest the page's own.
           const now = navigationHistory.getActiveIndex();
           const [nearest] = navigationHistory
@@ -506,6 +516,23 @@ export const watchPageDialogs = (
       const to = cut;
       cut = null;
       if (to !== null) setImmediate(() => leave(to));
+    };
+    const goOn = (url: string) => {
+      const way = underWay;
+      const { navigationHistory } = contents;
+      /** The history's entry it is on its way to, there still after it stops. */
+      const at = navigationHistory.getActiveIndex();
+      const kept =
+        way?._tag === "history" && navigationHistory.getAllEntries()[at]?.url === url
+          ? ({ _tag: "history", url, at } as const)
+          : null;
+      const to: Going =
+        kept ?? (way?._tag === "frame" && !way.reload ? { ...way, url } : { _tag: "load", url });
+      setImmediate(() => {
+        // The debugger, by which the page is told to go, waits for the one it is on its way to.
+        if (to._tag === "frame" && !contents.isDestroyed()) contents.stop();
+        leave(to);
+      });
     };
     /** Whether the tab may close is settled. */
     const closes = (accept: boolean) => {
@@ -888,6 +915,8 @@ export const watchPageDialogs = (
           dropped,
         });
       },
+      sending,
+      goOn,
       heading: () => (ending === "held" || ending === "asked" ? lastGo : null),
       stop: () => {
         if (ending === "held") runFork(FiberHandle.clear(watching));

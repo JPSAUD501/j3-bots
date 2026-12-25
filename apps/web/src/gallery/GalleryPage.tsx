@@ -10523,6 +10523,27 @@ function DesktopBrowserSection() {
                     code: -105,
                     error: "ERR_NAME_NOT_RESOLVED",
                     proceed: null,
+                    unsecured: false,
+                  },
+                }),
+              ])}
+            />
+          </Frame>
+          <Frame
+            label="A site with no secure connection: what that means, the way back, and the way on, kept for the site"
+            width={480}
+            height={520}
+          >
+            <DesktopBrowserFrame
+              state={desktopBrowserAt([
+                sampleDesktopTab("unsecured", {
+                  url: "http://oldclub.example/",
+                  failed: {
+                    url: "http://oldclub.example/",
+                    code: -20,
+                    error: "ERR_BLOCKED_BY_CLIENT",
+                    proceed: null,
+                    unsecured: true,
                   },
                 }),
               ])}
@@ -10542,6 +10563,7 @@ function DesktopBrowserSection() {
                     code: -202,
                     error: "ERR_CERT_AUTHORITY_INVALID",
                     proceed: "offered",
+                    unsecured: false,
                   },
                 }),
               ])}

@@ -224,6 +224,7 @@ const bridge: DesktopBridge = {
   placePrintPreview: (place) => ipcRenderer.send(IPC_CHANNELS.browserPrintPlace, place),
   onBrowserPrintEscape: (listener) => listen(IPC_CHANNELS.browserPrintEscape, () => listener()),
   browserDownloads: (request) => ipcRenderer.invoke(IPC_CHANNELS.browserDownloads, request),
+  browserCertificate: (tab) => ipcRenderer.invoke(IPC_CHANNELS.browserCertificate, tab),
   browserTabHistory: (tab) => ipcRenderer.invoke(IPC_CHANNELS.browserTabHistory, tab),
   browserReaderLook: (look) => ipcRenderer.send(IPC_CHANNELS.browserReaderLook, look),
   browserReaderLookNow: () => ipcRenderer.invoke(IPC_CHANNELS.browserReaderLookNow),

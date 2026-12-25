@@ -307,6 +307,8 @@ export const IPC_CHANNELS = {
   browserPrintEscape: "j3bots:browser-print-escape",
   /** `BrowserDownloadsRequest`, answered with a `BrowserDownloadsPage`. */
   browserDownloads: "j3bots:browser-downloads",
+  /** A `BrowserTabRef`, answered with its page's `BrowserCertificate`, or `null`. */
+  browserCertificate: "j3bots:browser-certificate",
   /** A `BrowserTabRef`, answered with its `BrowserTabHistory`, or `null`. */
   browserTabHistory: "j3bots:browser-tab-history",
   /** `ReaderLook`, from a browser window's page: how reader mode's articles look. Not answered. */
@@ -607,6 +609,8 @@ export interface DesktopBridge {
   readonly onBrowserPrintEscape: (listener: () => void) => () => void;
   /** The downloads page's downloads (a `BrowserDownloadsRequest`). */
   readonly browserDownloads: (request: unknown) => Promise<unknown>;
+  /** The certificate a tab's page came with (a `BrowserTabRef`), for its site's info. */
+  readonly browserCertificate: (tab: unknown) => Promise<unknown>;
   /** A tab's own history (a `BrowserTabRef`), for its back and forward lists. */
   readonly browserTabHistory: (tab: unknown) => Promise<unknown>;
   /** Sets how reader mode's articles look (a `ReaderLook`), which the app keeps between launches. */

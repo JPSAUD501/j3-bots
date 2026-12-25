@@ -338,7 +338,13 @@ export function Toolbar(props: ToolbarProps) {
           (tab !== null && hasSiteInfo(tab)) || props.chip !== undefined ? (
             <>
               {tab !== null && (
-                <TabSiteInfo key={tab.ref} tab={tab} command={command} onCover={onCover} />
+                <TabSiteInfo
+                  key={tab.ref}
+                  bridge={props.bridge}
+                  tab={tab}
+                  command={command}
+                  onCover={onCover}
+                />
               )}
               {props.chip}
             </>

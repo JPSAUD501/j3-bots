@@ -10,8 +10,10 @@ import { useEffect, useId, useState } from "react";
 import { useI18n } from "../../../app/context";
 import { Switch } from "../../../components/ui/switch";
 import { cn } from "../../../lib/cn";
+import type { DesktopBrowserBridge } from "../../../live/desktop";
 import { popup } from "../controls";
 import { AskFirst } from "./AskFirst";
+import { SiteConnection } from "./SiteConnection";
 import { ClearSiteData } from "./ClearSiteData";
 import { hostOf, PERMISSIONS, usePermissionWords } from "./words";
 import { Icon } from "../../../components/ui/icon";
@@ -29,10 +31,12 @@ export const hasSiteInfo = (tab: DesktopBrowserTab) => siteShown(tab) !== null;
 
 /** The info of the site `tab` shows, open until the tab shows none. Keyed by the tab, it closes with it. */
 export function TabSiteInfo({
+  bridge,
   tab,
   command,
   onCover,
 }: {
+  readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
   readonly command: (command: DesktopBrowserCommand) => void;
   /** It opens or closes, over the page. */
@@ -46,17 +50,26 @@ export function TabSiteInfo({
     return () => onCover("siteInfo", false);
   }, [onCover, open]);
   return site === null ? null : (
-    <SiteInfo tab={tab} site={site} command={command} open={open} onOpen={setOpen} />
+    <SiteInfo
+      bridge={bridge}
+      tab={tab}
+      site={site}
+      command={command}
+      open={open}
+      onOpen={setOpen}
+    />
   );
 }
 
 function SiteInfo({
+  bridge,
   tab,
   site,
   command,
   open,
   onOpen,
 }: {
+  readonly bridge: DesktopBrowserBridge;
   readonly tab: DesktopBrowserTab;
   readonly site: SiteSettings;
   readonly command: (command: DesktopBrowserCommand) => void;
@@ -91,6 +104,7 @@ function SiteInfo({
             <Popover.Title className="truncate px-2.5 pt-1.5 pb-1 font-medium">
               {hostOf(site.origin)}
             </Popover.Title>
+            <SiteConnection key={tab.url} bridge={bridge} tab={tab} />
             {tab.unsafe && (
               <div className="flex flex-col items-start gap-1 px-2.5 py-1.5">
                 <p className="flex items-center gap-1.5 font-medium text-destructive">

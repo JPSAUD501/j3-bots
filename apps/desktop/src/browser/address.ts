@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addressOf } from "@j3-bots/browser";
+import { addressOf, securedAddress } from "@j3-bots/browser";
 import { searchUrl } from "@j3-bots/desktop-bridge";
 
 // What the person typed in the address bar: an address to open, or words to
@@ -8,22 +8,29 @@ import { searchUrl } from "@j3-bots/desktop-bridge";
 /** Hosts that need no dot to be an address: this machine's own. */
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
 
+/** Hosts that may be a home's or an office's own: an address in numbers, or a name its network gives. */
+const NEARBY = /^(?:[\d.]+|\[.+\]|.+\.local)$/i;
+
 /** The search for `text` with the engine whose search's address is `engine`, `%s` for the words. */
 export const searchFor = (engine: string, text: string): string => searchUrl(engine, text.trim());
 
 /**
  * The address typed in `input`, as an ordinary browser reads it: an `http:`
  * or `https:` address as typed, and a host with a dot (or this machine's)
- * with its scheme added. Null for anything else, words with spaces or a
- * single word, which are searched for.
+ * with its scheme added: `https:`, or `http:` for what a home or an office
+ * has (a router at `192.168.0.1`), which seldom answers securely. Null for
+ * anything else, words with spaces or a single word, which are searched for.
  */
 export const addressTyped = (input: string): string | null => {
   const text = input.trim();
   const address = /\s/.test(text) ? undefined : addressOf(text);
   if (address === undefined) return null;
   const typedScheme = /^https?:\/\//i.test(text);
+  if (typedScheme) return address;
   const { hostname } = new URL(address);
-  return typedScheme || hostname.includes(".") || LOOPBACK.test(hostname) ? address : null;
+  if (!hostname.includes(".") && !LOOPBACK.test(hostname)) return null;
+  const plain = NEARBY.test(hostname) ? URL.parse(`http://${text}`)?.href : undefined;
+  return plain !== undefined && securedAddress(plain) === null ? plain : address;
 };
 
 /**

@@ -7,6 +7,7 @@ import type {
   SiteChoice,
   SiteDecision,
   SiteDevice,
+  AskedPermission,
   SitePermission,
   SitePrompt,
   SiteSettings,
@@ -89,6 +90,12 @@ export interface PagePermissions {
   readonly holding: (ref: BrowserTabRef) => boolean;
   /** The site the tab shows, and what the person decided for it. */
   readonly siteOf: (tab: PermissionTab) => SiteSettings | null;
+  /** Whether the person allows `permission` to the site at `url`, in `tab`'s partition. */
+  readonly allows: (
+    tab: PermissionTab,
+    url: string,
+    permission: Exclude<SitePermission, AskedPermission>,
+  ) => boolean;
   /** The sites the person decided something for, in the shared tabs. */
   readonly sites: () => ReadonlyArray<SiteSettings>;
   readonly answer: (ref: BrowserTabRef, prompt: string, answer: SiteAnswer) => void;
@@ -324,7 +331,7 @@ export const makePagePermissions = (options: {
     inSight: options.inSight(tab.ref),
     private: tab.private,
   });
-  const decisionIn = (book: SiteBook, origin: string) => (use: Use) =>
+  const decisionIn = (book: SiteBook, origin: string) => (use: Use | SitePermission) =>
     book
       .decisions()
       .get(origin)
@@ -886,6 +893,10 @@ export const makePagePermissions = (options: {
     siteOf: (tab) => {
       const origin = siteOrigin(tab.contents.getURL());
       return origin === null ? null : settingsOf(bookOf(tab), origin);
+    },
+    allows: (tab, url, permission) => {
+      const origin = siteOrigin(url);
+      return origin !== null && decisionIn(bookOf(tab), origin)(permission) === "allow";
     },
     sites: () =>
       [...new Set([...shared.decisions().keys(), ...shared.apps().keys()])]

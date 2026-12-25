@@ -700,6 +700,8 @@ export const makeDesktopBrowser = (options: {
   readonly pageComing?: (page: TabPage) => void;
   /** Whether the window a tab's page opens now may open (pagePopups.ts). Left out, any may. */
   readonly mayOpen?: (page: TabPage, asked: HandlerDetails) => boolean;
+  /** Whether the person goes on to the site at `url` with no secure connection. Left out, to none. */
+  readonly unsecured?: (page: TabPage, url: string) => boolean;
   /** What a tab's page keeps across its sleep. Left out, no open tab is put to sleep. */
   readonly pageSleep?: Omit<PageSleep, "prepare">;
 }): Effect.Effect<DesktopBrowser, BrowserHostError, Scope.Scope> =>
@@ -1300,6 +1302,8 @@ export const makeDesktopBrowser = (options: {
       readonly background: boolean;
       /** The window of its own it was asked to open in, for a pop-up. */
       readonly popup: PopupPlace | null;
+      /** A pop-up of the person's doing, not the server's. */
+      readonly persons: boolean;
       /** Told the server as a tab the host opened by itself. */
       readonly announce: boolean;
       /** A bot is on it from the start. */
@@ -1345,6 +1349,8 @@ export const makeDesktopBrowser = (options: {
           automated: input.automated,
           history: input.history,
           pagesReady: options.pagesReady ?? Effect.void,
+          personsPopup: input.adopted && input.persons,
+          unsecured: options.unsecured ?? (() => false),
           coming: Effect.fn("DesktopBrowser.pageComing")(function* (page) {
             options.pageComing?.(page);
             // Before its first page comes, which may open one as it loads.
@@ -1374,6 +1380,7 @@ export const makeDesktopBrowser = (options: {
                             // later (Ctrl+click, a middle click): what a bot opened waits behind.
                             background: asked.disposition === "background-tab" || !page.personLed(),
                             popup: popupPlace(asked),
+                            persons: page.personVisits(),
                             announce: true,
                             // The bots on its opener are on it too, as the server lists them.
                             automated: page.automated(),
@@ -1624,6 +1631,7 @@ export const makeDesktopBrowser = (options: {
         }),
         opener: null,
         popup: null,
+        persons: false,
         adopted: false,
         sent: false,
       });

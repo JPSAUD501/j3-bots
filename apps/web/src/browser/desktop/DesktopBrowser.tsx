@@ -881,6 +881,7 @@ export function DesktopBrowser({
             />
           ) : popup ? (
             <PopupBar
+              bridge={bridge}
               tab={tab}
               chip={chip}
               trailing={

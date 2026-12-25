@@ -18,6 +18,7 @@ export const PERMISSIONS: ReadonlyArray<SitePermission> = [
   "windows",
   "idle",
   "popups",
+  "unsecured",
 ];
 
 const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
@@ -30,6 +31,7 @@ const NAMES: Readonly<Record<SitePermission, KeyWith>> = {
   windows: "desktopBrowser.permissions.windows",
   idle: "desktopBrowser.permissions.idle",
   popups: "desktopBrowser.permissions.popups",
+  unsecured: "desktopBrowser.permissions.unsecured",
 };
 
 const IN_A_SENTENCE: Readonly<Record<AskedPermission | BrowserCapture, KeyWith>> = {

@@ -48,6 +48,7 @@ import {
   BrowserDownloadsRequest,
   type BrowserWindowKind,
   BrowserHistoryPage,
+  BrowserCertificate,
   BrowserTabHistory,
   BrowserHistoryRequest,
   browserShortcutOf,
@@ -231,7 +232,7 @@ import {
 import { siteOrigin } from "./permissions.ts";
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
-import { makePageCertificates } from "./certificates.ts";
+import { certificateOf, makePageCertificates } from "./certificates.ts";
 import { asksToLeave } from "./pageDialogs.ts";
 import { makePagePopups, type PopupPlace } from "./pagePopups.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
@@ -303,6 +304,7 @@ const encodeHistoryPage = Schema.encodeSync(BrowserHistoryPage);
 const decodeDownloadsRequest = Schema.decodeUnknownOption(BrowserDownloadsRequest);
 const encodeDownloadsPage = Schema.encodeSync(BrowserDownloadsPage);
 const encodeTabHistory = Schema.encodeSync(BrowserTabHistory);
+const encodeCertificate = Schema.encodeSync(BrowserCertificate);
 const decodePresence = Schema.decodeUnknownOption(BrowserPresence);
 const encodeState = Schema.encodeSync(DesktopBrowserState);
 const encodeExtensions = Schema.encodeSync(DesktopExtensions);
@@ -865,11 +867,7 @@ export const serveBrowser = (options: {
     });
     /** The windows the tabs' pages were not let open. */
     const popups = makePagePopups({
-      allowed: (page) =>
-        permissions
-          .siteOf(page)
-          ?.rules.some((each) => each.permission === "popups" && each.decision === "allow") ===
-        true,
+      allowed: (page) => permissions.allows(page, page.contents.getURL(), "popups"),
       changed: () => changed(),
     });
     /** The certificate errors of the tabs' pages, and the ones the person went past. */
@@ -1218,6 +1216,7 @@ export const serveBrowser = (options: {
           ),
       },
       mayOpen: popups.mayOpen,
+      unsecured: (page, url) => permissions.allows(page, url, "unsecured"),
       pagesReady: options.protectedMedia.settled,
       pageSize: (ref) => pageRoom(ref),
       // From before the page's first load, which may be of a tab that wakes.
@@ -1727,6 +1726,7 @@ export const serveBrowser = (options: {
                 code: at.failed.code,
                 error: at.failed.error.slice(0, 256),
                 proceed: certificates.proceedOf(tab, at.failed.url),
+                unsecured: at.failed.unsecured,
               },
         unsafe: at.failed === null && certificates.unsafe(tab),
         crashed: false,
@@ -5288,6 +5288,15 @@ export const serveBrowser = (options: {
             text === "" ? "none" : addressTyped(text) === null ? "words" : "address",
           );
         });
+        ipcMain.handle(IPC_CHANNELS.browserCertificate, async (event, raw: unknown) => {
+          const decoded = decodeRef(raw);
+          if (senderOf(event) === null || Option.isNone(decoded)) return null;
+          const contents = browser.tab(decoded.value)?.contents;
+          const certificate = contents === undefined ? null : await certificateOf(contents);
+          return certificate === null
+            ? null
+            : encodeCertificate({ tab: decoded.value, ...certificate });
+        });
         ipcMain.handle(IPC_CHANNELS.browserTabHistory, (event, raw: unknown) => {
           const decoded = decodeRef(raw);
           if (senderOf(event) === null || Option.isNone(decoded)) return null;
@@ -5405,6 +5414,7 @@ export const serveBrowser = (options: {
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrint);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserPrintPlace);
           ipcMain.removeHandler(IPC_CHANNELS.browserDownloads);
+          ipcMain.removeHandler(IPC_CHANNELS.browserCertificate);
           ipcMain.removeHandler(IPC_CHANNELS.browserTabHistory);
           ipcMain.removeAllListeners(IPC_CHANNELS.browserReaderLook);
           ipcMain.removeHandler(IPC_CHANNELS.browserReaderLookNow);

@@ -3,7 +3,7 @@
 // apps/desktop/src/preview/DesktopBrowserHost.ts (`setFocusEmulation`, MIT License,
 // Copyright (c) 2026 T3 Tools Inc.; see apps/desktop/NOTICE), as phase 0 measured it:
 // focus emulation and background throttling off, only for as long as it is needed.
-import { type DriverPage, makeDriverPage, type PageReach } from "@j3-bots/browser";
+import { type DriverPage, makeDriverPage, type PageReach, securedAddress } from "@j3-bots/browser";
 import { BrowserHostError, type BrowserTabRef } from "@j3-bots/contracts";
 import { browserShortcutOf } from "@j3-bots/desktop-bridge/shortcuts";
 import * as Effect from "effect/Effect";
@@ -24,6 +24,7 @@ import { watchPageEdits } from "./pageEdits.ts";
 import { appScheme, frameMayStart } from "./policy.ts";
 import { type ProtectedVideoWatch, watchProtectedVideo } from "./protectedVideo.ts";
 import { paramsAsSent, relayPage } from "./relay.ts";
+import { type SecureFirst, watchSecureFirst } from "./secureFirst.ts";
 import { restoreHistory, shownPage, type TabHistory } from "./tabHistory.ts";
 
 /** A protocol version the debugger of Electron 44's Chromium speaks. */
@@ -34,6 +35,8 @@ const DEBUGGER_PROTOCOL = "1.3";
  * theirs: a download it begins, a visit, a pop-up it opens.
  */
 const LED_WINDOW_MS = 5_000;
+
+const BLANK_URL = "about:blank";
 
 /** What Chromium draws a page with no color of its own on. */
 const PAGE_CANVAS = "#ffffff";
@@ -82,13 +85,15 @@ const decodeOpens = Schema.decodeUnknownOption(
   Schema.Struct({ url: Schema.String, userGesture: Schema.Boolean }),
 );
 /** The address a window with none opens at: the debugger names it as the page wrote it. */
-const opensAt = (url: string) => (url === "" ? "about:blank" : url);
+const opensAt = (url: string) => (url === "" ? BLANK_URL : url);
 
 /** A page that did not load: the address it was going to, and Chromium's network error. */
 export interface FailedLoad {
   readonly url: string;
   readonly code: number;
   readonly error: string;
+  /** Its site gave no secure connection: it waits for the person to go on to it as it is (secureFirst.ts). */
+  readonly unsecured: boolean;
 }
 
 /** A tab's page from before it loads anything, for what must hear its first load. */
@@ -123,6 +128,11 @@ export interface TabPage {
   readonly opensLed: (url: string) => boolean;
   /** Whether the person used the page after a bot last drove it. */
   readonly personLatest: () => boolean;
+  /**
+   * Whether a visit the page begins now is the person's, not the server's: on a tab with a bot on
+   * it, only one they led. Theirs is asked for securely first (secureFirst.ts).
+   */
+  readonly personVisits: () => boolean;
   /** When the person last used the page or the tab (`performance.now()`), or never (`-Infinity`). */
   readonly personUsedAt: () => number;
   /** Why its page is the browser's error page, if it is. */
@@ -263,6 +273,10 @@ export const takeTab = (options: {
   /** What a view of its own waits for before its first page: protected video set up (protectedMedia.ts). */
   readonly pagesReady: Effect.Effect<void>;
   readonly coming: (page: TabPage) => Effect.Effect<void, never, Scope.Scope>;
+  /** A pop-up of the person's doing, not the server's: its first page is asked for securely first. */
+  readonly personsPopup: boolean;
+  /** Whether the person goes on to the site `page` goes to at `url` with no secure connection. */
+  readonly unsecured: (page: TabPage, url: string) => boolean;
   readonly mintId: () => string;
 }): Effect.Effect<DesktopTab, BrowserHostError, Scope.Scope> =>
   Effect.gen(function* () {
@@ -361,6 +375,7 @@ export const takeTab = (options: {
       if (pressesInFlight === 0 && POINTING.has(input.type)) personUsing();
     });
 
+    let secureFirst: SecureFirst | null = null;
     let failedLoad: FailedLoad | null = null;
     contents.on("did-start-navigation", (details) => {
       if (details.isMainFrame && !details.isSameDocument && !asksToLeave(details.url))
@@ -368,7 +383,8 @@ export const takeTab = (options: {
     });
     contents.on("did-fail-load", (_event, code, error, url, isMainFrame) => {
       // -3: cut short by another navigation, or stopped; not a failure to show.
-      if (isMainFrame && code !== -3 && !asksToLeave(url)) failedLoad = { url, code, error };
+      if (isMainFrame && code !== -3 && !asksToLeave(url))
+        failedLoad = { url, code, error, unsecured: secureFirst?.unsecured(url) ?? false };
     });
     let automated = options.automated;
     /** The window a frame of the page opens now, as the debugger told it, until it is asked about. */
@@ -397,10 +413,29 @@ export const takeTab = (options: {
           : personLed() || botLed();
       },
       personLatest: () => personAt > botAt,
+      personVisits: () => (automated ? personLed() : !botLed()),
       personUsedAt: () => personAt,
       failed: () => failedLoad,
     };
     yield* options.coming(tabPage);
+
+    // A pop-up's first page comes before its debugger can be attached, which asks for a plain page
+    // securely first: such a one is held, and gone to once it is. Held, it has sent nothing
+    // (**verified** on Linux, Electron 44).
+    let firstHeld: string | null = null;
+    const holdFirst = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
+      if (event.defaultPrevented || securedAddress(event.url) === null) return;
+      if (options.unsecured(tabPage, event.url)) return;
+      event.preventDefault();
+      firstHeld = event.url;
+    };
+    if (options.adopted && options.personsPopup && !options.sent)
+      contents.on("will-navigate", holdFirst);
+    /** Has the pop-up's page go to `url` by itself, which keeps the page that opened it. */
+    const replaceWith = (url: string) =>
+      contents.mainFrame
+        .executeJavaScript(`location.replace(${JSON.stringify(url)});0`)
+        .catch(() => undefined);
 
     // A tab of its own loads its blank page first, or the pages it had; a pop-up, the address
     // its opener gave. Chromium takes a tab's pages only before it has loaded any.
@@ -409,14 +444,20 @@ export const takeTab = (options: {
     const restored = options.adopted || history === null ? null : restoreHistory(contents, history);
     if (!options.adopted && restored === null) {
       yield* Effect.tryPromise({
-        try: () => contents.loadURL("about:blank"),
+        try: () => contents.loadURL(BLANK_URL),
         catch: (cause) => failed(`The tab did not open: ${String(cause)}`),
       });
     }
     /** The tab goes to the page it was given to show. */
     let toOwn = false;
-    if (restored === null) yield* settled(contents);
-    else {
+    if (restored === null) {
+      yield* settled(contents);
+      // The driver needs a page to be there.
+      if (firstHeld !== null && contents.getURL() === "")
+        yield* Effect.all([settled(contents), Effect.promise(() => replaceWith(BLANK_URL))], {
+          concurrency: "unbounded",
+        });
+    } else {
       yield* Effect.promise(() => restored.ready);
       const arrived = () => {
         contents.off("did-navigate", arrived);
@@ -550,6 +591,14 @@ export const takeTab = (options: {
         ownBindings.add(binding);
       },
     };
+    secureFirst = yield* watchSecureFirst({
+      contents,
+      mainFrame: relayed.mainFrame,
+      dialogs,
+      persons: tabPage.personVisits,
+      allowed: (url) => options.unsecured(tabPage, url),
+    });
+    contents.off("will-navigate", holdFirst);
     // A pop-up's page may have failed before the driver could hear of it.
     const failedFirst = tabPage.failed();
     const driving = yield* makeDriverPage({
@@ -655,7 +704,8 @@ export const takeTab = (options: {
       Effect.callback<boolean>((resume) => {
         const gone = () => resume(Effect.succeed(false));
         const stopped = () => {
-          if (!contents.isLoading()) resume(Effect.succeed(failedLoad !== null));
+          if (!contents.isLoading() && secureFirst?.turning() !== true)
+            resume(Effect.succeed(failedLoad !== null));
         };
         contents.on("did-stop-loading", stopped);
         contents.once("render-process-gone", gone);
@@ -696,8 +746,24 @@ export const takeTab = (options: {
       url,
       through,
     }) {
+      if (firstHeld !== null) {
+        const first = firstHeld;
+        firstHeld = null;
+        const came = yield* Effect.raceFirst(
+          navigated,
+          loadOver(() => void replaceWith(first)),
+        );
+        // The blank page it was held on is none of the person's to go back to.
+        const { navigationHistory } = contents;
+        if (
+          navigationHistory.length() > 1 &&
+          navigationHistory.getEntryAtIndex(0).url === BLANK_URL
+        )
+          navigationHistory.removeEntryAtIndex(0);
+        return came;
+      }
       const to = url ?? shown?.url;
-      if (to === undefined || to === "about:blank") {
+      if (to === undefined || to === BLANK_URL) {
         if (url !== undefined) restored?.staysBlank();
         return true;
       }

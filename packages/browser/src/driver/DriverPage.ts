@@ -32,6 +32,7 @@ import {
   DEFAULT_BROWSER_TIMEOUT_MS,
   MAX_BROWSER_EVALUATE_RESULT_BYTES,
   MAX_BROWSER_SNAPSHOT_LENGTH,
+  loginMayGoTo,
 } from "@j3-bots/contracts";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -91,6 +92,12 @@ import { treeChange } from "./treeChange.ts";
 import { cutLines, cutTree, treeFind, treeFrom, treeWithin } from "./treePart.ts";
 import type { PageReach } from "./pageReach.ts";
 import { type PasskeyMode, watchPasskeys } from "./passkeys.ts";
+
+/** Whether the page at `url` came over plain `http:` from another computer, for anyone on the way to read. */
+const cameInClear = (url: string) => {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "http:" && !loginMayGoTo(parsed);
+};
 
 /** What a host does with where a bot's action points. */
 export interface PointerReporter {
@@ -679,6 +686,7 @@ export const makeDriverPage = (options: {
         title: Option.match(document, { onNone: () => "", onSome: (read) => read.title }),
         loading: Option.match(document, { onNone: () => true, onSome: (read) => read.loading }),
         loadError,
+        ...(loadError === null && cameInClear(url) ? { notSecure: true as const } : {}),
         dialog: openDialog(),
         passkey: passkeys.current(),
         ...(filesAsked === undefined
