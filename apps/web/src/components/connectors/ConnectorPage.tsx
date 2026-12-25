@@ -42,7 +42,7 @@ type Outcome =
  * it is reached, what it lets bots do; and Disconnect.
  */
 export function ConnectorPage({
-  connector,
+  connector: listed,
   loading,
   stale,
   signInOnOpen,
@@ -64,6 +64,10 @@ export function ConnectorPage({
 }) {
   const ctx = usePresentation();
   const { t } = ctx.i18n;
+  // The connector being disconnected leaves the list before the answer comes: the page keeps it
+  // until it is left, so it goes as it was.
+  const [removing, setRemoving] = useState<Connector | null>(null);
+  const connector = listed ?? removing;
   const signIn = useConnectorSignIn({
     connectors: intents,
     route: intents.signInRoute,
@@ -233,6 +237,8 @@ export function ConnectorPage({
       <Disconnect
         connector={connector}
         connected={connected}
+        pending={removing !== null}
+        onPending={(pending) => setRemoving(pending ? connector : null)}
         intents={intents}
         onRemoved={onRemoved}
       />
@@ -339,16 +345,20 @@ function ReplaceFields({
 function Disconnect({
   connector,
   connected,
+  pending,
+  onPending,
   intents,
   onRemoved,
 }: {
   connector: Connector;
   connected: boolean;
+  /** It is on its way out: once it has gone, until the page is left. */
+  pending: boolean;
+  onPending: (pending: boolean) => void;
   intents: ConnectorsIntents;
   onRemoved: () => void;
 }) {
   const { t } = useI18n();
-  const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
     <section className="flex flex-col items-start gap-2 border-t border-border pt-5">
@@ -365,12 +375,12 @@ function Disconnect({
         confirm={t("connector.disconnect")}
         busy={pending || !connected}
         onConfirm={() => {
-          setPending(true);
+          onPending(true);
           setFailed(false);
           void intents.remove(connector.id).then((result) => {
-            setPending(false);
-            if (result._tag === "done") onRemoved();
-            else setFailed(true);
+            if (result._tag === "done") return onRemoved();
+            onPending(false);
+            setFailed(true);
           });
         }}
       >

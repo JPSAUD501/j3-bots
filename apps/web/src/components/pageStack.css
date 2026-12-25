@@ -13,9 +13,14 @@
   .stacked-page {
     /* Never past the room a panel keeps at its sides, so nothing in the page is out of view as it arrives. */
     --page-shift: 1rem;
-    transition:
-      translate var(--duration-slide) var(--ease-slide),
-      opacity var(--duration-state) var(--ease-out);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .stacked-page {
+      transition:
+        translate var(--duration-slide) var(--ease-slide),
+        opacity var(--duration-fast) var(--ease-out) 30ms;
+    }
   }
 
   .stacked-page:dir(rtl) {
@@ -23,13 +28,18 @@
   }
 
   .stacked-page:is([data-from="start"], [data-to="end"]) {
-    transition-duration: var(--duration-state);
+    transition-duration: var(--duration-state), var(--duration-fast);
     transition-timing-function: var(--ease-out);
   }
 
-  /* Gone before the other is half in, so their words are never read one through the other. */
+  /*
+   * One gives way to the other: it is all but gone as the other, a moment behind it, is half in,
+   * so their words are not read one through the other, and no frame between them is empty.
+   */
   .stacked-page[data-to] {
-    transition-duration: var(--duration-state), var(--duration-fast);
+    transition-duration: var(--duration-state), 60ms;
+    transition-timing-function: var(--ease-out), linear;
+    transition-delay: 0s;
     opacity: 0;
   }
 

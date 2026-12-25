@@ -136,7 +136,7 @@ export function ConnectorsScreen({ titleId, opening, onClose, ...props }: Connec
         closeLabel={t("connectors.close")}
         onClose={onClose}
       />
-      <PageStack path={path} pageRef={page} className="overflow-y-auto px-4 py-5">
+      <PageStack path={path} pageRef={page} focusable className="overflow-y-auto px-4 py-5">
         {place._tag === "home" && (
           <div className="flex flex-col gap-8">
             {!props.connected && (

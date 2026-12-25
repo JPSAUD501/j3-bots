@@ -66,7 +66,7 @@ export function ConnectorsScreen({ navigation, route }: Props) {
           )}
         </Section>
       </SettingAnchor>
-      <AfterRows>
+      <AfterRows read={connectors !== null}>
         <SettingAnchor setting="skills" section>
           <SkillsSection
             bots={bots}

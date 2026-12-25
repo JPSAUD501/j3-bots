@@ -12,7 +12,6 @@ import {
 } from "react";
 import { cn } from "../lib/cn";
 import type { DataAttributes } from "../lib/dataAttributes";
-import { reducedMotion } from "../lib/motion";
 import "./pageStack.css";
 
 interface Page {
@@ -38,7 +37,6 @@ const showing = (
   if (shown === undefined || keyOf(shown) === key) {
     return pages.map((page) => (page === shown ? { ...page, path, content } : page));
   }
-  if (reducedMotion()) return [{ path, content, from: null, to: null }];
   const deeper = path.includes(keyOf(shown));
   if (!deeper && !shown.path.includes(key)) return [{ path, content, from: "beside", to: null }];
   return [
@@ -53,6 +51,18 @@ const showing = (
 };
 
 const Leaving = createContext(false);
+
+/** How far pages were scrolled as they were left, by the way down to each. */
+interface Left {
+  readonly places: Map<string, number>;
+  /** The way down to the page a stack is in, ended as each step of it is; empty for one in no other. */
+  readonly under: string;
+}
+
+/** What the page around a stack remembers for it, since the stack goes with that page. */
+const LeftAround = createContext<Left | null>(null);
+
+const STEP = "\n";
 
 /**
  * `ref`, while the page this is in is the one shown: two pages that name
@@ -90,8 +100,9 @@ export function useFocusOnPage(
  * the one shown moves in from the end as that one makes way, and Back takes it
  * out the way it came, quicker; a page that is neither settles in place of the
  * other. The one that leaves stays as it was, out of reach, until it has gone.
- * On the way back a page is scrolled to where it was left. Under reduced
- * motion a page takes the other's place at once.
+ * On the way back a page is scrolled to where it was left, and so is what a
+ * stack inside it showed. Under reduced motion a page takes the other's place
+ * at once.
  *
  * It takes the room its column has left, and each page fills it.
  */
@@ -99,6 +110,7 @@ export function PageStack({
   path,
   pageRef,
   className,
+  focusable = false,
   attributes,
   children,
 }: {
@@ -107,6 +119,12 @@ export function PageStack({
   readonly pageRef?: RefObject<HTMLDivElement | null>;
   /** Each page's own classes: how it scrolls, and its padding. */
   readonly className: string;
+  /**
+   * A page takes the focus itself where nothing at its start does. Tab passes
+   * such a page, so one with only text to read, which Tab should reach for the
+   * arrows to scroll it, is not.
+   */
+  readonly focusable?: boolean;
   /** What else marks each page, as what the roster's drags scroll. */
   readonly attributes?: DataAttributes;
   readonly children: ReactNode;
@@ -120,21 +138,48 @@ export function PageStack({
     setPages(showing(pages, path, children));
   }
   const frame = useRef<HTMLDivElement>(null);
-  const left = useRef(new Map<string, number>());
+  const around = use(LeftAround);
+  const [places] = useState(() => around?.places ?? new Map<string, number>());
+  const under = around?.under ?? "";
+  const wayTo = (page: Page) => `${under}${keyOf(page)}${STEP}`;
+  const comeBack = useEffectEvent((page: Page | undefined, element: Element | undefined) => {
+    if (page === undefined || element === undefined) return;
+    const at = places.get(wayTo(page));
+    if (at === undefined) return;
+    element.scrollTop = at;
+    places.delete(wayTo(page));
+  });
+  const leave = useEffectEvent((page: Page | undefined, element: Element | undefined) => {
+    if (page !== undefined && element !== undefined) places.set(wayTo(page), element.scrollTop);
+  });
+  /** What was under a page that is no longer on the way to the one shown opens anew. */
+  const forget = useEffectEvent((path: ReadonlyArray<string>) => {
+    for (const way of places.keys()) {
+      if (way === under || !way.startsWith(under)) continue;
+      const [step = ""] = way.slice(under.length).split(STEP);
+      if (!path.includes(step)) places.delete(way);
+    }
+  });
+  // The whole stack comes and goes with the page it is in, as the details under a little one.
+  const enter = useEffectEvent(() => comeBack(pages[0], frame.current?.children[0]));
+  const exit = useEffectEvent(() => {
+    const at = pages.findIndex(({ to }) => to === null);
+    leave(pages[at], frame.current?.children[at]);
+  });
   useLayoutEffect(() => {
-    if (frame.current === null || pages.every(({ from, to }) => from === null && to === null)) {
+    enter();
+    return () => exit();
+  }, []);
+  useLayoutEffect(() => {
+    const [only] = pages;
+    if (only !== undefined && pages.length === 1 && only.from === null) {
+      forget(only.path);
       return;
     }
-    const drawn = [...frame.current.children];
+    const drawn = [...(frame.current?.children ?? [])];
     pages.forEach((page, index) => {
-      const element = drawn[index];
-      if (element === undefined) return;
-      const key = keyOf(page);
-      if (page.to === "start") left.current.set(key, element.scrollTop);
-      if (page.to !== null) return;
-      const at = left.current.get(key);
-      if (at !== undefined && page.from === "start") element.scrollTop = at;
-      left.current.delete(key);
+      if (page.to === "start") leave(page, drawn[index]);
+      if (page.from === "start") comeBack(page, drawn[index]);
     });
     let current = true;
     const settle = () => {
@@ -161,14 +206,16 @@ export function PageStack({
             data-from={page.from ?? undefined}
             data-to={page.to ?? undefined}
             inert={leaving}
-            tabIndex={-1}
+            tabIndex={focusable ? -1 : undefined}
             className={cn(
               "stacked-page absolute inset-0 outline-none",
               page.from === "beside" && "conversation-open",
               className,
             )}
           >
-            <Leaving value={leaving}>{page.content}</Leaving>
+            <Leaving value={leaving}>
+              <LeftAround value={{ places, under: wayTo(page) }}>{page.content}</LeftAround>
+            </Leaving>
           </div>
         );
       })}

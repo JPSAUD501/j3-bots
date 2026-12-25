@@ -85,7 +85,7 @@ export function DevicesSection(props: { readonly connected: boolean }) {
           )}
         </Rows>
       )}
-      <AfterRows>
+      <AfterRows read={devices._tag === "ready"}>
         <View className="items-start gap-2">
           <Button
             label={pairing._tag === "started" ? t("settings.pair.again") : t("settings.pair")}

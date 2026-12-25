@@ -92,6 +92,7 @@ import { useOpenConnectors } from "../connectors/intents.ts";
 import { ConnectorTile, OpenRow, StatusWord } from "../connectors/parts.tsx";
 import { StopRow, useFocusAfterStop } from "./StopRow.tsx";
 import { TelegramSection } from "../telegram/TelegramSection.tsx";
+import { useTelegram } from "../telegram/telegram.ts";
 
 /** What each list of the first page says on its See all, and to a screen reader. */
 const seeAllWords = {
@@ -396,6 +397,8 @@ function BotSettings({
   const engine = useEngineStatus();
   const memory = loadedList(useMemory({ _tag: "bot", botId: bot.id }));
   const connectors = useConnectors();
+  const connectorsRead = connectors._tag !== "loading";
+  const telegramRead = useTelegram()?._tag !== "loading";
   const { name } = bot.profile;
   const mode = permissionModeText(bot.permissionMode, ctx.i18n);
   const modelName = botModelName(engine._tag === "ready" ? engine.value : null, bot);
@@ -433,7 +436,7 @@ function BotSettings({
       </Section>
 
       {/* On a server with Telegram, always: where the bot stands there, and the step that moves it on. */}
-      <AfterRows>
+      <AfterRows read={connectorsRead}>
         <TelegramSection bot={bot} />
 
         <Section title={t("details.memory")}>
@@ -458,7 +461,7 @@ function BotSettings({
         </Section>
       </AfterRows>
 
-      <AfterRows>
+      <AfterRows read={connectorsRead && telegramRead && memory !== null}>
         <Section title={t("details.workingContext")} apart>
           <Quiet>
             {t("details.freshStartHint", { name })} {t("details.freshStartStops", { name })}

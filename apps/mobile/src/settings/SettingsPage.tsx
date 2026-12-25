@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   useConnection,
+  useDevices,
   useEngineStatus,
   useJ3Client,
   useRecentTurns,
@@ -99,18 +100,24 @@ function PlaceBody({ place }: { readonly place: SettingsPagePlace }) {
     case "telegram":
       return <TelegramSettings />;
     case "devices":
-      return (
-        <>
-          <DevicesSection connected={connected} />
-          <AfterRows>
-            <ServerSection />
-            <SignOutSection />
-          </AfterRows>
-        </>
-      );
+      return <DevicesPage connected={connected} />;
     case "about":
       return place.sub === null ? <AboutSection connected={connected} /> : <ChannelSection />;
   }
+}
+
+/** The devices paired, then this phone's own server and signing out of it. */
+function DevicesPage({ connected }: { readonly connected: boolean }) {
+  const read = useDevices()._tag === "ready";
+  return (
+    <>
+      <DevicesSection connected={connected} />
+      <AfterRows read={read}>
+        <ServerSection />
+        <SignOutSection />
+      </AfterRows>
+    </>
+  );
 }
 
 /** The notifications, with whether this phone stays connected to get them, and the way to its page. */

@@ -70,7 +70,7 @@ export function SecretsScreen({ navigation, route }: Props) {
                 )}
               </Rows>
             )}
-            <AfterRows>
+            <AfterRows read={ready.secrets !== null}>
               <View className="flex-row">
                 <Button
                   variant="secondary"

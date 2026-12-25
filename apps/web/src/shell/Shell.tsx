@@ -210,6 +210,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
   const pairTitleRef = useRef<HTMLHeadingElement>(null);
   const detailsHeadingRef = useRef<HTMLHeadingElement>(null);
   const detailsHeadingId = useId();
+  const sidePageRef = useRef<HTMLDivElement>(null);
   // State, not a ref: each conversation mounts its own timeline, and what watches it follows.
   const [timeline, setTimeline] = useState<HTMLDivElement | null>(null);
   // Between the header and the composer: a connector's app full screen covers it.
@@ -495,14 +496,24 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
     const before = shown.current;
     shown.current = { selectionKey, aside };
     const moved = before.selectionKey !== selectionKey;
-    const focus = (element: HTMLElement | null | undefined) => {
-      if (element && !isCovered(element)) element.focus();
+    const focus = (element: HTMLElement | null | undefined, options?: FocusOptions) => {
+      if (element && !isCovered(element)) element.focus(options);
     };
     if (before.aside !== aside && (aside !== null || !moved)) {
       // A dialog moves focus as it opens and closes; what else it shows takes it here.
       const sides = [before.aside, aside];
       if (detailsModal && (sides.includes(null) || sides.includes("browser"))) return;
-      focus(aside !== null ? detailsHeadingRef.current : titleRef.current);
+      if (aside === null) {
+        focus(titleRef.current);
+        return;
+      }
+      // Back from what was opened in the pane, what opened it takes it, marked as in any `PageStack`.
+      const opener = sidePageRef.current?.querySelector<HTMLElement>(
+        `[data-place="${before.aside}"]`,
+      );
+      // The title is not scrolled to: it is in view once the pane, still on its way, is there.
+      if (opener) focus(opener);
+      else focus(detailsHeadingRef.current, { preventScroll: true });
     } else if (moved && selectionKey !== null && !coarsePointer()) {
       // A teammate conversation has no composer: its title takes focus.
       focus(composerRef.current ?? pairTitleRef.current);
@@ -1346,6 +1357,7 @@ export function Shell({ data, intents, browser, navigation, keyboard = true }: S
                           // Another conversation's are its own, not a level away.
                           key={selectionKey}
                           path={sidePath[aside]}
+                          pageRef={sidePageRef}
                           className="flex flex-col"
                         >
                           {sidePane}

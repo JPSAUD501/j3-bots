@@ -146,7 +146,8 @@ export function AppShell({
       <div
         ref={setFrame}
         style={frameStyle}
-        className="relative flex h-full w-full overflow-hidden bg-background"
+        // Not `hidden`, which focus moving to a pane still on its way in could scroll sideways.
+        className="relative flex h-full w-full overflow-clip bg-background"
       >
         <div
           ref={rosterRef}
@@ -204,7 +205,8 @@ export function AppShell({
             // A click on what in it takes no focus leaves the focus here, not on the page's body, so
             // the keys typed next are the pane's, not the conversation's (`slashIsTheComposers`).
             tabIndex={-1}
-            className="flex w-(--layout-details-width) shrink-0 overflow-hidden outline-none [--controls-start:0px]"
+            // `clip`, as the frame.
+            className="flex w-(--layout-details-width) shrink-0 overflow-clip outline-none [--controls-start:0px]"
           >
             {/*
              * The pane takes its room at once, so the conversation is laid out

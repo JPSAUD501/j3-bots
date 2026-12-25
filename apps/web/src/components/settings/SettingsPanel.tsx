@@ -60,7 +60,7 @@ import { placeKey, type SettingsAsked } from "./place";
 import { PlaceBody } from "./PlaceBody";
 import type { SettingsData, SettingsIntents, SettingsProps } from "./props";
 import { usePasswordCheckup } from "./Secrets";
-import { SearchField, SearchResults, useSearchKeys } from "./SettingsSearch";
+import { SearchField, SearchResults, underField, useSearchKeys } from "./SettingsSearch";
 
 /**
  * Whether an update waits for the operator: the server's, on offer to a
@@ -341,6 +341,7 @@ export function SettingsPanel({
         query={query}
         results={results}
         active={at}
+        className={wide ? "pb-0" : "sticky top-0 z-10 bg-background"}
         onQuery={(next) => {
           setQuery(next);
           setActive(0);
@@ -350,7 +351,7 @@ export function SettingsPanel({
         onLeave={() => list.current?.querySelector<HTMLElement>("button[data-place]")?.focus()}
       />
       <div
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2"
+        className={cn("flex flex-col gap-4 p-2", wide ? "min-h-0 flex-1 overflow-y-auto" : "pt-0")}
         onKeyDown={(event) => movePages(event, field.current)}
       >
         {results !== null ? (
@@ -440,6 +441,7 @@ export function SettingsPanel({
             <PageStack
               path={[...(wide ? [] : ["list"]), ...pathTo(shown, data)]}
               pageRef={pane}
+              focusable
               className="overflow-y-auto"
             >
               {shown === null ? pages : place(shown)}
@@ -471,7 +473,11 @@ export function SettingsPanel({
   );
 }
 
-/** Settings' list of pages with the search over it: beside the page shown, or a screen of its own. */
+/**
+ * Settings' list of pages with the search over it: beside the page shown,
+ * where the list scrolls under the search, or a screen of its own, which
+ * scrolls as any other page does, for Back to find it where it was left.
+ */
 function PagesNav({
   navRef,
   wide,
@@ -492,7 +498,7 @@ function PagesNav({
       tabIndex={-1}
       className={cn(
         "flex flex-col outline-none",
-        wide ? "w-60 shrink-0 border-e border-border" : "h-full",
+        wide ? "w-60 shrink-0 border-e border-border" : "min-h-full",
       )}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || !event.key.startsWith("Arrow")) return;
@@ -529,7 +535,7 @@ function PageRow({
       onClick={onPick}
       className={cn(
         "flex w-full items-center gap-3 rounded-lg px-3 text-start text-sm transition-colors duration-(--duration-state) outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
-        chevron ? "min-h-11" : "min-h-9",
+        chevron ? underField : "min-h-9",
         current ? "bg-muted font-medium text-foreground" : "text-foreground",
       )}
     >

@@ -2,19 +2,25 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /**
- * Gives the pane's heading the focus once the Stop that held it goes, as it
- * does when the work it ends is over: as it starts to close, while it is not
- * `offered` but still drawn. Answers the ref for the Stop.
+ * Gives the pane's heading the focus once the button that held it goes, as a
+ * Stop does when the work it ends is over, and Bring back to the list once the
+ * bot is there: as it starts to close, while it is not `offered` but still
+ * drawn. Answers the ref for the button.
  */
-export function useFocusAfterStop(
+export function useFocusAfterLeaving(
   heading: RefObject<HTMLHeadingElement | null> | undefined,
   offered: boolean,
 ) {
   const drawn = useRef<HTMLButtonElement | null>(null);
-  const stopRef = (element: HTMLButtonElement | null) => {
+  useLayoutEffect(() => {
+    if (!offered && drawn.current !== null && drawn.current === document.activeElement) {
+      heading?.current?.focus();
+    }
+  }, [offered, heading]);
+  return (element: HTMLButtonElement | null) => {
     if (element === null) return;
     drawn.current = element;
-    // React runs this before it takes the button out of the page, as another kind of Stop takes
+    // React runs this before it takes the button out of the page, as another button takes
     // its place, while focus is still on it.
     return () => {
       drawn.current = null;
@@ -25,10 +31,4 @@ export function useFocusAfterStop(
       });
     };
   };
-  useLayoutEffect(() => {
-    if (!offered && drawn.current !== null && drawn.current === document.activeElement) {
-      heading?.current?.focus();
-    }
-  }, [offered, heading]);
-  return stopRef;
 }

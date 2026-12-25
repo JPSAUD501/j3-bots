@@ -246,8 +246,12 @@ export function Roster({
   const searching = query.trim() !== "";
   // A search from behind the scenes finds in every list, so it is neither under nor over them.
   const page = !showBackstage ? "list" : searching ? "found" : "backstage";
-  useFocusOnPage(showBackstage ? "backstage" : "list", scroller, () =>
-    scroller.current?.querySelector<HTMLElement>("[data-roster-back]"),
+  useFocusOnPage(
+    showBackstage ? "backstage" : "list",
+    scroller,
+    () =>
+      scroller.current?.querySelector<HTMLElement>("[data-roster-back]") ??
+      scroller.current?.closest("nav"),
   );
   const messages = useMessageSearch(searchMessages, query);
   const ordered = orderRoster(items);

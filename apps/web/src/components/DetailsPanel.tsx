@@ -50,7 +50,7 @@ import {
 import { useBots, useI18n, usePresentation } from "../app/context";
 import { cn } from "../lib/cn";
 import { deferred } from "../lib/deferred";
-import { useFocusAfterStop } from "./focusAfterStop";
+import { useFocusAfterLeaving } from "./focusAfterLeaving";
 import { Fold } from "./Fold";
 import { Apart, DetailsSection, Quiet, rowButton } from "./detailsParts";
 import { PageStack, useFocusOnPage, useShownPage } from "./PageStack";
@@ -463,7 +463,8 @@ export function BotDetails({
   const { t } = i18n;
   const { name, title, job } = bot.profile;
   const stop = botStop(bot);
-  const stopRef = useFocusAfterStop(headingRef, stop !== "hidden");
+  const stopRef = useFocusAfterLeaving(headingRef, stop !== "hidden");
+  const bringBackRef = useFocusAfterLeaving(headingRef, bot.hidden);
   const gathered = useGathered(routines !== null && files !== null);
   const frame = (pageTitle: string, children: ReactNode) => (
     <PanelFrame
@@ -663,7 +664,11 @@ export function BotDetails({
               </button>
             )}
           </StopPlace>
-          <Fold>{bot.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}</Fold>
+          <Fold>
+            {bot.hidden && (
+              <BackstageNotice name={name} onBringBack={intents.show} buttonRef={bringBackRef} />
+            )}
+          </Fold>
 
           {gathered && (
             <>
@@ -845,7 +850,8 @@ export function RoomDetails({
     return bot ? [bot] : [];
   });
   const stopping = roomStop(room);
-  const stopRef = useFocusAfterStop(headingRef, stopping !== "hidden");
+  const stopRef = useFocusAfterLeaving(headingRef, stopping !== "hidden");
+  const bringBackRef = useFocusAfterLeaving(headingRef, room.hidden);
   // Its members in full, with Back, once they are more than its first page lists.
   const [page, setPage] = useState<"main" | "members">("main");
   const membersList = (
@@ -943,7 +949,11 @@ export function RoomDetails({
               )
             )}
           </StopPlace>
-          <Fold>{room.hidden && <BackstageNotice name={name} onBringBack={intents.show} />}</Fold>
+          <Fold>
+            {room.hidden && (
+              <BackstageNotice name={name} onBringBack={intents.show} buttonRef={bringBackRef} />
+            )}
+          </Fold>
           {membersList}
           <DetailsSection title={t("room.archiveSection")}>
             {archived && !unarchivable(room) ? (
