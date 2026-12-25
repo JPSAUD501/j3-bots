@@ -1,19 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {
-  type Device,
-  type DeviceId,
-  type PairingCode,
-  PairingLink,
-  type ServerOrigin,
-  type Settings,
-  type Skill,
-} from "@j3-bots/contracts";
-import * as Schema from "effect/Schema";
-import { useId, useState } from "react";
-import { type PairingOffer, qrOrigin, type SettingsSaves } from "@j3-bots/client-runtime";
-import { clockTime } from "@j3-bots/client-runtime/presentation";
+import { type Settings, type Skill } from "@j3-bots/contracts";
+import { useState } from "react";
+import { type SettingsSaves } from "@j3-bots/client-runtime";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
-import { useI18n, usePresentation } from "../app/context";
+import { useI18n } from "../app/context";
 import type {
   DesktopLocal,
   DesktopServer,
@@ -21,7 +11,6 @@ import type {
   RemoteServerUpdate,
   UpdateChannelSetting,
 } from "../shell/data";
-import { activityTime } from "@j3-bots/client-runtime/wording";
 import { AppUpdate } from "./AppUpdate";
 import { BrowserSection } from "./BrowserSettings";
 import { updateHasDetails } from "./ConnectionBanner";
@@ -30,26 +19,19 @@ import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
 import { ChangeServer } from "./ServerAddress";
 import { LeftHere, MoveToAnotherServer, StopUsingComputer, UseThisComputer } from "./LocalMode";
-import { PairingQr } from "./PairingQr";
-import { TailscaleReach } from "./TailscaleReach";
 import { ComputerPage } from "./settings/Computer";
-import { PhoneAccessSetting } from "./PhoneAccess";
 import { Section, SwitchRow } from "./SettingsSection";
-import { SetUpApps } from "./SetUpApps";
-import { SignOutDevice } from "./SignOutDevice";
-import { SkeletonRows } from "./ui/skeleton";
 import { UsageSection } from "./UsageSection";
 import { VoicePage, VoiceWordsPage } from "./settings/Voice";
 import { TelegramSettings } from "./telegram/TelegramSettings";
 import { Button } from "./ui/button";
-import { Confirm } from "./ui/confirm";
 import { PrivacySection } from "./Privacy";
-import { Select } from "./ui/select";
 import { AppearancePage } from "./settings/Appearance";
 import { NotificationsPage } from "./settings/Notifications";
 import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./settings/Accounts";
 import { ConnectorsPage } from "./settings/Connectors";
 import { SecretsPage } from "./settings/Secrets";
+import { DevicesPage } from "./settings/Devices";
 import { GeneralPage } from "./settings/General";
 import type { SettingsIntents, SettingsProps } from "./settings/props";
 
@@ -63,7 +45,6 @@ export function PlaceBody({
   readonly place: SettingsPlace;
   readonly onRemoveSkill: (skill: Skill) => void;
 }) {
-  const { t } = useI18n();
   switch (place.page) {
     case "general":
       return <GeneralPage data={data} intents={intents} />;
@@ -138,35 +119,7 @@ export function PlaceBody({
         />
       );
     case "devices":
-      return (
-        <>
-          {data.signInUnencrypted && (
-            <p className="text-xs text-muted-foreground">{t("settings.thisDevice.unencrypted")}</p>
-          )}
-          {intents.tailscale !== undefined && (
-            <TailscaleReach
-              tailscale={intents.tailscale}
-              here={intents.local !== undefined}
-              connected={data.connected}
-              onStartPairing={intents.startPairing}
-            />
-          )}
-          <SetUpApps
-            connected={data.connected}
-            onStartPairing={intents.startPairing}
-            serverVersion={data.serverVersion}
-            inDesktopApp={intents.server !== undefined || intents.local !== undefined}
-          />
-          <DevicesSection
-            devices={data.devices}
-            connected={data.connected}
-            onStartPairing={intents.startPairing}
-            onRevoke={intents.revokeDevice}
-          />
-          {/* On this computer, signing out is stopping using it, where the bots live. */}
-          {intents.local === undefined && <SignOutSection onSignOut={intents.signOut} />}
-        </>
-      );
+      return <DevicesPage data={data} intents={intents} />;
     case "phone":
       return null;
     case "computer":
@@ -202,225 +155,9 @@ export function PlaceBody({
   }
 }
 
-const shownCode = (code: PairingCode) => `${code.slice(0, 5)}-${code.slice(5)}`;
-
-type Pairing =
-  | { readonly _tag: "idle" }
-  | { readonly _tag: "starting" }
-  | ({ readonly _tag: "started" } & PairingOffer)
-  | { readonly _tag: "failed" };
-
-const encodeLink = Schema.encodeSync(PairingLink);
-
-/** Every paired device, and a code to pair one more, which takes the server. */
-function DevicesSection({
-  devices,
-  connected,
-  onStartPairing,
-  onRevoke,
-}: {
-  devices: ReadonlyArray<Device> | null;
-  connected: boolean;
-  onStartPairing: SettingsIntents["startPairing"];
-  onRevoke: SettingsIntents["revokeDevice"];
-}) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const offlineId = useId();
-  const [pairing, setPairing] = useState<Pairing>({ _tag: "idle" });
-  // The address the operator picked for the QR code. Kept here, since the code
-  // shown goes while a new one is fetched, and the pick holds while it is one
-  // of the new code's addresses.
-  const [picked, setPicked] = useState<ServerOrigin | null>(null);
-  // Revocations under way or not confirmed. One the server confirms leaves the list with its
-  // device; for the others the list is read again, and shows whether the device is still there.
-  const [revoking, setRevoking] = useState<ReadonlyMap<DeviceId, "pending" | "failed">>(new Map());
-  const revoke = (deviceId: DeviceId) => {
-    setRevoking((held) => new Map(held).set(deviceId, "pending"));
-    onRevoke(deviceId).then((done) =>
-      setRevoking((held) => {
-        const next = new Map(held);
-        if (done) next.delete(deviceId);
-        else next.set(deviceId, "failed");
-        return next;
-      }),
-    );
-  };
-  return (
-    <Section title={t("settings.devices.paired")}>
-      {devices === null ? (
-        <SkeletonRows />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {devices.map((device) => {
-            const state = revoking.get(device.id);
-            return (
-              <li
-                key={device.id}
-                className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
-              >
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm">{device.name}</span>
-                  <span className="text-2xs text-muted-foreground">
-                    {device.current
-                      ? t("settings.device.current")
-                      : device.lastSeenAt === null
-                        ? t("settings.device.neverSeen")
-                        : t("settings.device.lastSeen", {
-                            when: activityTime(device.lastSeenAt, ctx),
-                          })}
-                    {device.phone !== undefined &&
-                      ` · ${
-                        device.phone.connected
-                          ? t("settings.device.phone.connected")
-                          : t("settings.device.phone.offline", {
-                              when: activityTime(device.phone.since, ctx),
-                            })
-                      }`}
-                  </span>
-                  <span role="alert" className="text-2xs text-blocked empty:hidden">
-                    {state === "failed" &&
-                      t("settings.device.revoke.failed", { name: device.name })}
-                  </span>
-                </span>
-                {state === "failed" ? (
-                  <Button size="sm" variant="destructive-outline" onClick={() => revoke(device.id)}>
-                    {t("settings.device.revoke.retry")}
-                  </Button>
-                ) : (
-                  !device.current && (
-                    <Confirm
-                      trigger={
-                        <Button
-                          size="sm"
-                          variant="destructive-outline"
-                          aria-disabled={state === "pending"}
-                        />
-                      }
-                      busy={state === "pending"}
-                      title={t("settings.device.revoke.title", { name: device.name })}
-                      body={t("settings.device.revoke.body", { name: device.name })}
-                      cancel={t("settings.device.revoke.cancel")}
-                      confirm={t("settings.device.revoke")}
-                      onConfirm={() => revoke(device.id)}
-                    >
-                      {state === "pending"
-                        ? t("settings.device.revoke.pending")
-                        : t("settings.device.revoke")}
-                    </Confirm>
-                  )
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <div className="flex flex-col items-start gap-2">
-        <Button
-          size="sm"
-          aria-disabled={!connected || pairing._tag === "starting"}
-          aria-describedby={connected ? undefined : offlineId}
-          onClick={() => {
-            if (!connected || pairing._tag === "starting") return;
-            setPairing({ _tag: "starting" });
-            onStartPairing().then(setPairing);
-          }}
-        >
-          {pairing._tag === "started" ? t("settings.pair.again") : t("settings.pair")}
-        </Button>
-        {!connected && (
-          <p id={offlineId} className="text-xs text-muted-foreground">
-            {t("settings.pair.offline")}
-          </p>
-        )}
-        <div role="status" className="text-sm">
-          {pairing._tag === "started" && (
-            <PairingCodeShown offer={pairing} picked={picked} onPick={setPicked} />
-          )}
-          {pairing._tag === "failed" && (
-            <p className="text-xs text-blocked">{t("settings.pair.failed")}</p>
-          )}
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-/**
- * The code to enter on the other device and, when the server can be reached
- * from another device, a QR code of the pairing link for a phone's camera. The
- * link carries `picked` while the offer lists it, else the first origin the
- * offer lists. Under the QR code, what a sign-in gate in front of the server
- * would do to it.
- */
-function PairingCodeShown({
-  offer,
-  picked,
-  onPick,
-}: {
-  offer: PairingOffer;
-  picked: ServerOrigin | null;
-  onPick: (origin: ServerOrigin) => void;
-}) {
-  const ctx = usePresentation();
-  const { t } = ctx.i18n;
-  const addressId = useId();
-  const server = qrOrigin(offer, picked);
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
-        {server === null ? t("settings.pair.instructions") : t("settings.pair.scanOrEnter")}
-      </p>
-      <div className="flex flex-wrap items-start gap-4">
-        {server !== null && (
-          <PairingQr
-            text={encodeLink({ server, code: offer.code })}
-            label={t("settings.pair.qr", { address: server })}
-          />
-        )}
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="font-mono text-lg tracking-wider">{shownCode(offer.code)}</p>
-          <p className="text-2xs text-muted-foreground">
-            {t("settings.pair.expires", { time: clockTime(offer.expiresAt, ctx) })}
-          </p>
-          {server !== null && (
-            <p className="max-w-xs text-2xs text-pretty text-muted-foreground">
-              {t("settings.pair.gate")}
-            </p>
-          )}
-          {server !== null && offer.origins.length > 1 && (
-            <div className="flex flex-col gap-1 pt-2">
-              <label htmlFor={addressId} className="text-xs">
-                {t("settings.pair.address")}
-              </label>
-              <Select
-                id={addressId}
-                value={server}
-                onChange={(event) => {
-                  const chosen = offer.origins.find(
-                    (origin) => origin === event.currentTarget.value,
-                  );
-                  if (chosen !== undefined) onPick(chosen);
-                }}
-              >
-                {offer.origins.map((origin) => (
-                  <option key={origin} value={origin}>
-                    {origin}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /**
  * In the desktop app, where the bots live, and moving them: on this computer,
- * whether the app starts with the system, whether phones on the network reach
- * the bots, and stopping using it; on a server,
+ * moving them and stopping using it; on a server,
  * its address, changing it and using this computer instead.
  */
 export function WhereSection({
@@ -440,7 +177,6 @@ export function WhereSection({
             <p className="text-sm">{t("settings.where.local")}</p>
             <p className="text-2xs text-muted-foreground">{t("where.thisComputer.hint")}</p>
           </div>
-          <PhoneAccessSetting phone={local.phone} />
         </Section>
         {/* Moving and stopping take the bots off this computer: ruled off from the rest. */}
         <Section apart>
@@ -630,19 +366,4 @@ function LocalServerUpdateLine({ local }: { local: DesktopLocal }) {
         </div>
       );
   }
-}
-
-/**
- * Signing this device out, ruled off at the end of the devices. In local mode
- * there is none: signing out is stopping using this computer, where the bots
- * live, as there is no other server to sign in to.
- */
-function SignOutSection({ onSignOut }: { onSignOut: SettingsIntents["signOut"] }) {
-  const { t } = useI18n();
-  return (
-    <Section apart>
-      <p className="text-xs text-muted-foreground">{t("settings.signOut.hint")}</p>
-      <SignOutDevice onSignOut={onSignOut} />
-    </Section>
-  );
 }
