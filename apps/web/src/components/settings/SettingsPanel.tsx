@@ -249,13 +249,12 @@ export function SettingsPanel({
   // The accounts as the engine last listed them, so what is open about one stays.
   const known = { ...data, engine: useListedEngine(data.engine) };
   const opened = asked === null ? null : placeOffered(asked, offered, known);
-  // Asked for at a place that is not offered, it is not brought into view.
-  const setting = asked !== null && opened === asked ? asked.setting : undefined;
   const found = useMemo(
     // The same setting asked for again is another place asked for.
-    () => (asked === null || setting === undefined ? null : foundSetting(setting)),
-    [asked, setting],
+    () => (asked?.setting === undefined ? null : foundSetting(asked.setting)),
+    [asked],
   );
+  useEffect(() => found?.watch(), [found]);
   const first = groups[0]?.[0];
   const shown: SettingsAsked | null =
     opened ?? (wide && first !== undefined ? { page: first, sub: null } : null);
@@ -326,7 +325,8 @@ export function SettingsPanel({
 
   return (
     <OfferedSettings value={offered}>
-      <Found value={found}>
+      {/* Asked for at a place that is not offered, it is not brought into view. */}
+      <Found value={opened === asked ? found : null}>
         <DialogHeader
           titleId={titleId}
           title={t("settings.title")}

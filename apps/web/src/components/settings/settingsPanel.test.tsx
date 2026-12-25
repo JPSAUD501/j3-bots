@@ -212,6 +212,26 @@ describe("a setting found by the search", () => {
     expect(found('[role="option"]').textContent).toContain("Remove filler words");
   });
 
+  it("leaves the keyboard where the person went on typing when its row comes late", async () => {
+    const render = (server?: () => Partial<SettingsData>) =>
+      act(async () =>
+        root.render(<Panel at={null} wide {...(server === undefined ? undefined : { server })} />),
+      );
+    await render(() => ({ settings: null }));
+    const field = found<HTMLInputElement>('input[type="search"]');
+    field.focus();
+    await type(field, "time zone");
+    await act(async () => {
+      press(field, "keydown", "Enter");
+    });
+    expect(heading().textContent).toBe("General");
+    await act(async () => {
+      press(field, "keydown", "d");
+    });
+    await render();
+    control("timeZone", "select");
+    expect(document.activeElement).toBe(field);
+  });
 });
 
 describe("an account's page", () => {

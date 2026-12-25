@@ -8,6 +8,8 @@ export interface FoundSetting {
   readonly setting: WebSettingId;
   /** Answers what stops keeping the row in view, as it goes. */
   readonly show: (row: HTMLElement) => () => void;
+  /** Listens for the person taking over, from when the setting is asked for; answers what stops it. */
+  readonly watch: () => () => void;
 }
 
 /** A setting's control in its row, past the pieces a control hides from the keyboard. */
@@ -21,11 +23,17 @@ const TOOK_OVER = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
  * Brings `setting`'s row to the middle, or to the top one taller than the
  * page, and keeps it there while what is around it is still being read, until
  * the person takes over. The keyboard goes to it and it lights once, however
- * often the row mounts while its page stays open.
+ * often the row mounts while its page stays open. A row that mounts once they
+ * took over, as one that waited for the server, is left where it is.
  */
 export const foundSetting = (setting: WebSettingId): FoundSetting => {
   let shown = false;
   let tookOver = false;
+  let resized: ResizeObserver | null = null;
+  const leave = () => {
+    tookOver = true;
+    resized?.disconnect();
+  };
   return {
     setting,
     show: (row) => {
@@ -46,21 +54,19 @@ export const foundSetting = (setting: WebSettingId): FoundSetting => {
         row.setAttribute("data-found", "");
       }
       // Seen before the page is painted, so the row does not leave its place and come back.
-      const resized = new ResizeObserver(bring);
-      resized.observe(page);
-      resized.observe(content);
-      const stop = () => {
-        resized.disconnect();
-        for (const type of TOOK_OVER) window.removeEventListener(type, leave, true);
-      };
-      const leave = () => {
-        tookOver = true;
-        stop();
-      };
+      const observer = new ResizeObserver(bring);
+      resized = observer;
+      observer.observe(page);
+      observer.observe(content);
+      return () => observer.disconnect();
+    },
+    watch: () => {
       for (const type of TOOK_OVER) {
         window.addEventListener(type, leave, { capture: true, passive: true });
       }
-      return stop;
+      return () => {
+        for (const type of TOOK_OVER) window.removeEventListener(type, leave, true);
+      };
     },
   };
 };
