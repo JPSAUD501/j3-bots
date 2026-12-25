@@ -755,6 +755,8 @@ const program = Effect.gen(function* () {
   let botOnScreen = () => false;
   const closesWithBrowser = () =>
     !window.isDestroyed() && !window.isVisible() && !staysInTray() && !botOnScreen();
+  /** Quick access takes what is asked about a page, once that is served. */
+  let askOverPage: QuickAccess.QuickAccess["ask"] = () => false;
   const browserApp = yield* serveBrowser({
     main: window,
     appOrigin: APP_ORIGIN,
@@ -769,6 +771,7 @@ const program = Effect.gen(function* () {
     appIcon: path.join(webRoot, "icon-192.png"),
     protectedMedia,
     closesWithBrowser,
+    takeAsk: (asked, over) => askOverPage(asked, over),
   });
   pages = browserApp;
   yield* serveProtectedMediaPage({ protectedMedia, main: window, fromApp });
@@ -905,6 +908,7 @@ const program = Effect.gen(function* () {
     reader,
     onEnd: (reason, ranFor) => noteEnd(notes, "quick-access", reason, ranFor),
   });
+  askOverPage = quickAccess.ask;
   const appWindows = yield* AppWindows.serve({
     appOrigin: APP_ORIGIN,
     preload,

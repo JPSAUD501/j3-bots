@@ -27,6 +27,7 @@ import { releaseTag } from "@j3-bots/release";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { BrowserSettingsAt } from "./browser.ts";
+import { BrowserAsk } from "./inPage.ts";
 
 // What the desktop app's preload script and main process exchange with the web
 // client they host. This is not wire between the server and its clients, so it
@@ -1002,13 +1003,14 @@ export type LookingAtChange = typeof LookingAtChange.Type;
 /**
  * What the app tells the quick access window's page. `open`: the window was
  * just shown, or brought back to hand, so the page comes in and puts the
- * cursor in its composer; `opening` numbers that showing. `leave`: the page
- * goes out, then asks for the window to be hidden. `seen`: the window that
- * was in front as showing `opening` opened, once the app has read it; never
- * when it read nothing.
+ * cursor in its composer; `opening` numbers that showing. With an `ask`, it
+ * comes in on the bot the person asks about a page of the browser, with that
+ * page in its composer. `leave`: the page goes out, then asks for the window
+ * to be hidden. `seen`: the window that was in front as showing `opening`
+ * opened, once the app has read it; never when it read nothing.
  */
 export const QuickAccessCue = Schema.Union([
-  Schema.TaggedStruct("open", { opening: Opening }),
+  Schema.TaggedStruct("open", { opening: Opening, ask: Schema.optionalKey(BrowserAsk) }),
   Schema.TaggedStruct("leave", {}),
   Schema.TaggedStruct("seen", { opening: Opening, window: SeenWindow }),
 ]);
@@ -1278,6 +1280,7 @@ export const HostedBridge = Schema.Struct({
   browserPreview: Callable,
   browserLastBot: Callable,
   onBrowserAsk: Callable,
+  onBrowserAsked: Callable,
   browserSpelling: Callable,
   browserTasks: Callable,
   browserClipboard: Callable,

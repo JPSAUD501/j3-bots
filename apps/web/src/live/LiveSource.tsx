@@ -85,7 +85,6 @@ import {
   type AppLink,
   type BrowserAsk,
   type ConnectRefusal,
-  type BrowserAskable,
   type BrowserSettingsAt,
   CONTROLS_ROW,
   type Destination,
@@ -93,7 +92,6 @@ import {
   type NotificationActed,
   type NotificationActions,
 } from "@j3-bots/desktop-bridge";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import {
   memoryFileName,
@@ -104,7 +102,6 @@ import {
 } from "@j3-bots/client-runtime/wording";
 import { type I18n, notificationText } from "@j3-bots/i18n";
 import { useI18n, usePresentation } from "../app/context";
-import { askInComposer } from "../components/Composer";
 import { ConnectionBanner, updateHasDetails } from "../components/ConnectionBanner";
 import { restartingTo } from "../components/ServerUpdate";
 import { UpdatePromptDialog } from "../components/UpdatePrompt";
@@ -163,7 +160,6 @@ import { onNotificationAction, onNotificationClick } from "./notificationAnswers
 import { loadRasterizer, notificationIcon, systemTheme } from "./notificationIcon";
 import { onAppLink } from "./appLinks";
 import { useAttachments } from "./attachments";
-import { appended, askedPage, askedText } from "./browserAsk";
 import { useCardIntents, useCardSubmitting } from "./cardIntents";
 import { server, StartedClientProvider } from "./client";
 import { useComposerSource } from "./composer";
@@ -1534,54 +1530,34 @@ function LiveShell({
     [j3, pairing],
   );
 
-  // What the person asks a bot about from a page of the desktop app's browser:
-  // the bot's conversation opens, with it added to the draft and the cursor in
-  // the composer.
-  const takeAsk = useEffectEvent((asked: BrowserAsk) => {
+  // What the person asks a bot about from a page of the desktop app's browser,
+  // when quick access did not take it: the bot's conversation opens, with it added
+  // to the draft and the cursor in the composer.
+  const onAsk = useEffectEvent((asked: BrowserAsk) => {
     const bot = bots.find((each) => each.id === asked.bot);
     if (bot === undefined) return;
     openTarget({ _tag: "conversation", botId: bot.id });
-    const entry: AppTarget = { _tag: "conversation", botId: bot.id };
-    const draftKey = targetKey(entry);
-    const draft = j3.drafts.get().get(draftKey);
-    const image = asked.about._tag === "image" ? asked.about.file : null;
-    const imageFile =
-      image === null
-        ? []
-        : [{ name: image.name, body: new Blob([image.bytes.slice()], { type: image.type }) }];
-    const page = j3.takesPages.get() ? askedPage(asked) : Option.none();
-    if (Option.isSome(page)) {
-      // The page as a chip where the caret was, and the image's file right after it.
-      const added = askInComposer(
-        draftKey,
-        { text: draft?.text ?? "", pages: draft?.pages ?? [] },
-        page.value,
-        (at) => j3.askInDraft(entry, page.value, at),
-        imageFile.length === 0
-          ? undefined
-          : { count: imageFile.length, attach: (at) => j3.attachFiles(entry, imageFile, at) },
-      );
-      if (added === "full") say(t("page.full"));
-    } else {
-      // A server that predates pages takes the page's address in the text.
-      j3.setDraftText(entry, appended(draft?.text ?? "", askedText(asked)), draft?.mentions ?? []);
-      if (imageFile.length > 0) j3.attachFiles(entry, imageFile);
-    }
     runShellAction("composer");
+    // Asks seldom come here, so their code comes with one.
+    void import("./takeAsk").then(({ takeAsk }) => {
+      if (takeAsk(j3, bot.id, asked) === "full") say(t("page.full"));
+    });
   });
-  useEffect(() => desktop?.browser.onAsk(takeAsk), []);
-  // The bot a page's menu offers on a tab no bot is on: the one whose conversation showed last.
-  // A bot the roster no longer lists is none.
-  const shownBot = botId === null ? undefined : bots.find((each) => each.id === botId);
-  const [lastBot, setLastBot] = useState<BrowserAskable | null>(null);
-  if (shownBot !== undefined) {
-    if (lastBot?.id !== shownBot.id || lastBot.name !== shownBot.profile.name) {
-      setLastBot({ id: shownBot.id, name: shownBot.profile.name });
-    }
-  } else if (lastBot !== null && !bots.some((each) => each.id === lastBot.id)) {
-    setLastBot(null);
-  }
-  useEffect(() => desktop?.browser.lastBot(lastBot), [lastBot]);
+  useEffect(() => desktop?.browser.onAsk(onAsk), []);
+  // The bot a page's menu offers on a tab no bot is on: the one whose conversation showed last,
+  // or the one asked in quick access since. One the roster no longer lists gives way to the one
+  // that shows, and its name is the roster's.
+  const [last, setLast] = useState({ shown: botId, bot: botId });
+  if (last.shown !== botId) setLast({ shown: botId, bot: botId ?? last.bot });
+  useEffect(() => desktop?.browser.onAsked((bot) => setLast((now) => ({ ...now, bot }))), []);
+  const lastBot =
+    bots.find((each) => each.id === last.bot) ?? bots.find((each) => each.id === botId);
+  const lastId = lastBot?.id ?? null;
+  const lastName = lastBot?.profile.name ?? "";
+  useEffect(
+    () => desktop?.browser.lastBot(lastId === null ? null : { id: lastId, name: lastName }),
+    [lastId, lastName],
+  );
 
   // Another window sent or changed a draft under this one, and this one shows
   // it as stored. Text of this window's that the device never kept is offered

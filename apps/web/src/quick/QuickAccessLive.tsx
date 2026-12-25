@@ -17,7 +17,7 @@ import {
   useSettings,
 } from "@j3-bots/client-runtime/react";
 import type { AppTarget, Bot, BotId, EntryTarget, RosterItem } from "@j3-bots/contracts";
-import type { Destination, QuickAccessCue } from "@j3-bots/desktop-bridge";
+import type { BrowserAsk, Destination, QuickAccessCue } from "@j3-bots/desktop-bridge";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { OperatorTimeZone } from "../app/clock";
 import { useI18n } from "../app/context";
@@ -32,6 +32,7 @@ import { useInView } from "../live/inView";
 import { useNotice } from "../live/notices";
 import { useSavesUnderWay } from "../live/savesUnderWay";
 import { sayFailure, secretsIntents } from "../live/sayFailure";
+import type { takeAsk } from "../live/takeAsk";
 import { takeToScreen } from "../live/takeToScreen";
 import { themesIntents, useThemesView } from "../live/themes";
 import { useWorkFolds } from "../live/workFolds";
@@ -146,6 +147,10 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     readonly botId: BotId | null;
     readonly order: ReadonlyArray<BotId>;
   }>({ botId: null, order: [] });
+  // What the person asks about a page of the browser, for the showing it came with and no other.
+  const [ask, setAsk] = useState<{ readonly opening: number; readonly page: BrowserAsk } | null>(
+    null,
+  );
   const listedNow = listedBots(roster ?? [], sections, pins);
   // Hidden since, the last one is no longer among those it opens on.
   const opensOn =
@@ -200,14 +205,36 @@ function Connected({ app, origin, solid }: { app: Desktop; origin: URL; solid: b
     setShown(cue._tag === "open");
     if (cue._tag !== "open") return;
     setAsked(cue.opening);
+    const order = showing.botId === null ? listedNow.map(({ bot }) => bot.id) : showing.order;
+    // Asked about a page, it is on the bot the page's menu named, in place when it shows already.
+    if (cue.ask !== undefined) {
+      setAsk({ opening: cue.opening, page: cue.ask });
+      const named = roster?.find(isBot(cue.ask.bot)) ?? opensOn;
+      setShowing({ botId: named?.bot.id ?? null, order });
+      if (named !== null) remember(named.bot.id);
+      return;
+    }
     // Brought back to hand while it shows, or before it has left, it stays as it is.
     if (showing.botId !== null) return;
-    setShowing({
-      botId: opensOn?.bot.id ?? null,
-      order: listedNow.map(({ bot }) => bot.id),
-    });
+    setShowing({ botId: opensOn?.bot.id ?? null, order });
   });
   useEffect(() => app.quickAccess.onCue((cue) => onCue(cue)), [app]);
+
+  // The page goes in that bot's composer. Few showings ask about one, so its code comes with the ask.
+  const asking = shown && ask?.opening === asked ? ask.page : null;
+  const addPage = useEffectEvent((page: BrowserAsk, add: typeof takeAsk) => {
+    if (botId !== null && add(j3, botId, page) === "full") say(i18n.t("page.full"));
+  });
+  useEffect(() => {
+    if (asking === null) return;
+    let over = false;
+    void import("../live/takeAsk").then(({ takeAsk }) => {
+      if (!over) addPage(asking, takeAsk);
+    });
+    return () => {
+      over = true;
+    };
+  }, [asking]);
 
   const left = (opening: number) => {
     setShowing({ botId: null, order: [] });

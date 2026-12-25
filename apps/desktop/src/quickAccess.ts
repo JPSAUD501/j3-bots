@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { DeviceId } from "@j3-bots/contracts";
 import {
+  type BrowserAsk,
   type Destination,
   IPC_CHANNELS,
   LookingAtChange,
@@ -58,6 +59,10 @@ import { DesktopSettings } from "./settings.ts";
 // window at a conversation, and take a picture of the window that was in
 // front.
 //
+// It also opens over a page of the app's browser, on the bot the person asks
+// about it. What they left for that is the page, so going back to one of the
+// app's windows puts it away, which it does for no other showing.
+//
 // The global shortcut, pressed over another app, reads that app's window
 // (`WindowReader`) as quick access opens: its app's name and, unless the
 // operator turned it off, its title, which the page shows as it opens. A
@@ -108,9 +113,15 @@ interface Options {
 /** What opens quick access: the global shortcut, or the tray's menu. */
 export type Opener = "shortcut" | "menu";
 
-interface QuickAccess {
+export interface QuickAccess {
   /** What the global shortcut does: opens quick access, or closes it while the cursor is in it. */
   readonly toggle: (from: Opener) => void;
+  /**
+   * Opens on the bot of `asked`, with the page the person asks about in its
+   * composer, over `over`, the window that shows the page. Answers whether it
+   * did: with no bot to show, it is for the main window.
+   */
+  readonly ask: (asked: BrowserAsk, over: BrowserWindow | null) => boolean;
   /** Whether `window` is its own. */
   readonly owns: (window: BrowserWindow) => boolean;
   /**
@@ -137,6 +148,19 @@ interface Leaving {
   readonly over: Deferred.Deferred<void>;
   /** Whether the app the operator was in gets the keys back. */
   readonly givesKeysBack: boolean;
+}
+
+/** The page the person asked about in a showing. */
+interface OverPage {
+  /** The window that shows the page, which gets the keys back; none once they left it for another app. */
+  readonly window: BrowserWindow | null;
+  /** The ask opened the showing: going back to one of the app's windows puts it away. */
+  readonly opened: boolean;
+  /**
+   * Quick access has had the keys in it: another window of the app that takes
+   * them from then on is one the person went to.
+   */
+  hadKeys: boolean;
 }
 
 /** Keeps the quick access window, hidden until asked for, while the scope lasts. */
@@ -168,7 +192,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
   const size = quickAccessSize(solid);
   const url = `${appOrigin}${QUICK_ACCESS_PATH}${solid ? "?solid=true" : ""}`;
 
-  const { toggle, owns, putAway, take, unload } = yield* Effect.acquireRelease(
+  const { toggle, ask, owns, putAway, take, unload } = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const window = new BrowserWindow({
         ...size,
@@ -220,11 +244,13 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         if (!window.isDestroyed())
           window.webContents.send(IPC_CHANNELS.quickAccessCue, encodeCue(what));
       };
-      const opened = () => {
+      const opened = (ask?: BrowserAsk) => {
         opening += 1;
-        cue({ _tag: "open", opening });
+        cue({ _tag: "open", opening, ...(ask === undefined ? {} : { ask }) });
         return opening;
       };
+      /** What the person asked about last, while quick access shows since. */
+      let overPage: OverPage | null = null;
       /** The window read as the latest showing opened, while it shows: what its picture is of. */
       let seen: { readonly opening: number; readonly front: FrontWindow } | null = null;
       /** A showing waits for the window in front to be read before it takes the keys. */
@@ -252,11 +278,18 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
       const hide = () => {
         if (window.isDestroyed() || !window.isVisible()) return leavingOver();
         const givesKeysBack = window.isFocused() && leaving?.givesKeysBack !== false;
+        const over = overPage?.window ?? null;
+        const page = over === null || over.isDestroyed() || !over.isVisible() ? null : over;
+        overPage = null;
         seen = null;
         window.hide();
         leavingOver();
         // However it was put away, its page goes out with it, and comes in afresh next time.
         cue({ _tag: "leave" });
+        if (page !== null) {
+          if (givesKeysBack) page.focus();
+          return;
+        }
         // macOS leaves the app in front with no window: hiding the app gives
         // the keys back to the one the operator was in (**Assumed**).
         if (
@@ -276,11 +309,17 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
         window.setBounds(quickAccessBounds(display.workArea, size, kept ?? defaultOffset(solid)));
         placing = false;
       };
-      const open = () => {
+      const open = (ask?: BrowserAsk) => {
         place(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()));
         window.show();
         window.focus();
-        return opened();
+        return opened(ask);
+      };
+      /** Has the page stay, or come back in, with the keys. */
+      const comeBack = (ask?: BrowserAsk) => {
+        leavingOver();
+        window.focus();
+        return opened(ask);
       };
 
       /** Tells the page showing `shown` what was read of the window in front, if it still shows. */
@@ -548,17 +587,38 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
           case "show-main":
             return showMain();
           case "open":
-            return showOver(from, open);
+            return showOver(from, () => open());
           case "return":
-            return showOver(from, () => {
-              leavingOver();
-              window.focus();
-              return opened();
-            });
+            // Pressed over another app, that is where the person returns to.
+            if (overPage !== null && BrowserWindow.getFocusedWindow() === null) {
+              overPage = { ...overPage, window: null };
+            }
+            return showOver(from, () => comeBack());
           case "leave":
             leave(true);
         }
       };
+
+      const ask = (asked: BrowserAsk, over: BrowserWindow | null) => {
+        if (window.isDestroyed() || !available) return false;
+        const shows = window.isVisible();
+        overPage = {
+          window: over,
+          // One that is already there, and staying, was put there for more than this page.
+          opened: !shows || leaving !== null || overPage?.opened === true,
+          hadKeys: window.isFocused(),
+        };
+        if (shows) comeBack(asked);
+        else open(asked);
+        return true;
+      };
+      window.on("focus", () => {
+        if (overPage !== null) overPage.hadKeys = true;
+      });
+      const windowFocused = (_event: Electron.Event, focused: BrowserWindow) => {
+        if (focused !== window && overPage?.opened === true && overPage.hadKeys) leave(false);
+      };
+      app.on("browser-window-focus", windowFocused);
 
       const putAway = Effect.suspend(() =>
         window.isDestroyed() || !window.isVisible()
@@ -583,6 +643,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
 
       return {
         toggle,
+        ask,
         owns: (one: BrowserWindow) => one === window,
         putAway,
         take,
@@ -598,6 +659,7 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
           ipcMain.removeHandler(IPC_CHANNELS.lookingAt);
           ipcMain.removeHandler(IPC_CHANNELS.setLookingAt);
           ipcMain.removeHandler(IPC_CHANNELS.askScreenAccess);
+          app.off("browser-window-focus", windowFocused);
           stopRepainting();
           screen.off("display-metrics-changed", displaysChanged);
           screen.off("display-removed", displaysChanged);
@@ -613,5 +675,5 @@ export const serve = Effect.fn("desktop.quickAccess")(function* ({
     ({ release }) => Effect.sync(release),
   );
 
-  return { toggle, owns, putAway, take, unload } satisfies QuickAccess;
+  return { toggle, ask, owns, putAway, take, unload } satisfies QuickAccess;
 });

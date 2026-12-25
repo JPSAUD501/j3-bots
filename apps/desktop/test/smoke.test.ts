@@ -24,6 +24,9 @@ import {
   linkTo,
   mainWindow,
   openToken,
+  quickAccessPage,
+  quickAccessShows,
+  quickAccessTo,
   SealedRecord,
   STEP,
   storedCredential,
@@ -176,28 +179,11 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             Menu.getApplicationMenu()?.getMenuItemById("quickAccess")?.click();
             return pressedAt;
           });
-        /** Whether the quick access window shows. */
-        const quickAccessShows = () =>
-          app.evaluate(({ BrowserWindow }) =>
-            BrowserWindow.getAllWindows().some(
-              (window) =>
-                URL.parse(window.webContents.getURL())?.pathname === "/quick" && window.isVisible(),
-            ),
-          );
-        /** Waits until quick access shows, or no longer does. */
-        const quickAccessTo = (shows: boolean) =>
-          Effect.promise(quickAccessShows).pipe(
-            Effect.repeat({
-              until: (now) => now === shows,
-              schedule: Schedule.spaced("100 millis"),
-            }),
-            Effect.timeout(STEP),
-          );
         yield* onPage(page, async () => {
           // With no server named there is no bot to show: the shortcut shows the main window.
           await page.getByLabel("Server address").waitFor({ state: "visible", timeout: STEP });
           await pressShortcut();
-          assert.isFalse(await quickAccessShows(), "quick access opened with no server named");
+          assert.isFalse(await quickAccessShows(app), "quick access opened with no server named");
           // An address that redirects to the server is not taken for it.
           await page.getByLabel("Server address").fill(redirecting, { timeout: STEP });
           await page.getByRole("button", { name: "Continue" }).click();
@@ -252,17 +238,13 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         // the shortcut is pressed until quick access shows.
         const messageBox = { name: `Message ${bot.profile.name}` };
         yield* Effect.promise(async () => {
-          if (!(await quickAccessShows())) await pressShortcut();
-          return quickAccessShows();
+          if (!(await quickAccessShows(app))) await pressShortcut();
+          return quickAccessShows(app);
         }).pipe(
           Effect.repeat({ until: (shows) => shows, schedule: Schedule.spaced("250 millis") }),
           Effect.timeout(STEP),
         );
-        const quick = app
-          .windows()
-          .find((window) => URL.parse(window.url())?.pathname === "/quick");
-        assert.isDefined(quick, "the quick access window has no page");
-        if (quick === undefined) return;
+        const quick = yield* quickAccessPage(app);
         yield* onPage(quick, async () => {
           const composer = await quick
             .getByRole("combobox", messageBox)
@@ -289,7 +271,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           // Escape puts it away.
           await quick.keyboard.press("Escape");
         });
-        yield* quickAccessTo(false);
+        yield* quickAccessTo(app, false);
         const sentFromQuickAccess = yield* entries
           .latest({ _tag: "conversation", botId: bot.id }, 10)
           .pipe(
@@ -326,7 +308,10 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
             });
           }, BRIDGE_KEY);
           const pressedAt = await pressShortcut();
-          assert.isTrue(await quickAccessShows(), "the shortcut returned before the window showed");
+          assert.isTrue(
+            await quickAccessShows(app),
+            "the shortcut returned before the window showed",
+          );
           const drawn = await quick.waitForFunction(() => Reflect.get(window, "j3DrawnAt"), null, {
             timeout: STEP,
           });
@@ -346,7 +331,7 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
           await quick.getByRole("button", { name: "Open conversation" }).click();
           await page.waitForURL((url) => url.pathname === `/bots/${bot.id}`, { timeout: STEP });
         });
-        yield* quickAccessTo(false);
+        yield* quickAccessTo(app, false);
 
         // The credential is stored sealed; the token it holds is nowhere on disk in the clear.
         const record = yield* Schema.decodeUnknownEffect(SealedRecord)(

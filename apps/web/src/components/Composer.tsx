@@ -1189,7 +1189,7 @@ function DraftFileChip({
     <span
       title={detail}
       className={cn(
-        "relative mx-0.5 inline-flex h-6 max-w-56 items-center gap-1 overflow-hidden rounded-md border align-middle text-xs leading-none select-none",
+        "relative mx-0.5 inline-flex h-6 max-w-[min(--spacing(56),calc(100%-(--spacing(1))))] items-center gap-1 overflow-hidden rounded-md border align-middle text-xs leading-none select-none",
         arriving && "arrive",
         file._tag === "failed"
           ? "border-blocked/40 bg-blocked-surface text-blocked"

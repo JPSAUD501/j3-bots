@@ -545,6 +545,11 @@ interface Pane {
   readonly bubbles: WindowBubbles;
   /** Where its page lays out its side panel (`chrome.sidePanel`), as it last said. */
   panel: ExtensionPanelPlacement | null;
+  /**
+   * The tab whose page gets the keys as the person comes back to the window:
+   * its menu had them as they left to ask a bot about it.
+   */
+  returnsTo: BrowserTabRef | null;
 }
 
 /** Tabs dragged out of a window's strip, until the pointer goes up (decision 0142). */
@@ -618,6 +623,11 @@ export const serveBrowser = (options: {
   readonly protectedMedia: ProtectedMedia;
   /** Whether the app closes with the last of the browser's windows, and every tab with it. */
   readonly closesWithBrowser: () => boolean;
+  /**
+   * Opens quick access over `over`, the window whose page the person asks a
+   * bot about, and answers whether it did: else the main window takes the ask.
+   */
+  readonly takeAsk: (asked: BrowserAsk, over: BrowserWindow | null) => boolean;
 }): Effect.Effect<
   BrowserApp,
   never,
@@ -1417,10 +1427,10 @@ export const serveBrowser = (options: {
       Effect.forkScoped,
     );
 
-    /** Who is on each tab, as the main window's page last said, and the bot it showed last. */
+    /** What the main window's page last said: who is on each tab, and the bot it showed last, or one asked since. */
     let presence: BrowserPresence = [];
     let lastBot: BrowserLastBot = null;
-    /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown. */
+    /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown or asked. */
     const askableOn = (ref: BrowserTabRef): BrowserAskable | null => {
       const onTab = presence.find((each) => each.tab === ref)?.bots[0];
       return onTab === undefined ? lastBot : { id: onTab.id, name: onTab.profile.name };
@@ -2384,6 +2394,7 @@ export const serveBrowser = (options: {
         maximized: placed.maximized,
         bubbles: makeWindowBubbles(window),
         panel: null,
+        returnsTo: null,
       };
       // Its page opens its bubbles as windows of its own, which lie over its tabs; anything else
       // it opens goes out to the system, as the app's other pages' links do.
@@ -2413,6 +2424,9 @@ export const serveBrowser = (options: {
       window.on("focus", () => {
         strip.used(id);
         focusOn(lookedAt());
+        const { returnsTo } = opened;
+        opened.returnsTo = null;
+        if (returnsTo !== null && strip.front(id) === returnsTo) focusPage(returnsTo);
         changed();
       });
       window.on("blur", changed);
@@ -3825,7 +3839,10 @@ export const serveBrowser = (options: {
       }
     };
 
-    /** Hands what the person asked about to the main window's page, which opens the bot's conversation with it. */
+    /**
+     * Hands what the person asked about to quick access, which opens over the page on the bot's
+     * conversation with it, or, while that has nothing to show, to the main window's page.
+     */
     const ask = (ref: BrowserTabRef, bot: BrowserAskable, about: MenuAsked) => {
       const tab = browser.tab(ref);
       if (tab === undefined || tab.private) return;
@@ -3850,6 +3867,13 @@ export const serveBrowser = (options: {
         });
         const { main } = options;
         if (Option.isNone(asked) || main.isDestroyed()) return;
+        const pane = paneOf(ref);
+        if (pane !== undefined) pane.returnsTo = ref;
+        if (options.takeAsk(asked.value, windowOf(ref))) {
+          // Its page follows the roster, so it says which bot the next menu offers.
+          main.webContents.send(IPC_CHANNELS.browserAsked, bot.id);
+          return;
+        }
         main.webContents.send(IPC_CHANNELS.browserAsk, encodeAsk(asked.value));
         if (main.isMinimized()) main.restore();
         main.show();
@@ -4136,10 +4160,11 @@ export const serveBrowser = (options: {
       );
       const extensionRows = extensions.menuRows(tab.contents, params);
       /**
-       * The rows after which the page does not take the keys back: an ask, which takes the
-       * person to their conversation, the translation row, whose popup, extensions page or
-       * new tab takes them, and which gives them back itself when none can come, and the
-       * system's emoji picker, which types into the field once the page has them.
+       * The rows after which the page does not take the keys back at once: an ask, which takes
+       * the person to their conversation until they come back to the window, the translation
+       * row, whose popup, extensions page or new tab takes them, and which gives them back
+       * itself when none can come, and the system's emoji picker, which types into the field
+       * once the page has them.
        */
       const away = new Set<MenuEntry>();
       const entryOf = (item: PageMenuLeaf): DrawnMenuLeaf => {
