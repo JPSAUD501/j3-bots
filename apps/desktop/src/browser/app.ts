@@ -234,7 +234,7 @@ import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { certificateOf, makePageCertificates } from "./certificates.ts";
 import { asksToLeave } from "./pageDialogs.ts";
-import { makePagePopups, type PopupPlace } from "./pagePopups.ts";
+import { makePagePopups, openingScript, type PopupPlace } from "./pagePopups.ts";
 import { makePagePermissions } from "./pagePermissions.ts";
 import { hostResolverOf, sameSecureDns } from "./connections.ts";
 import type { ExtensionHost, HostTab } from "./extensionApi/loaded.ts";
@@ -796,6 +796,14 @@ export const serveBrowser = (options: {
     /** What hears that the last of the browser's open windows has closed. */
     const windowClosed = new Set<() => void>();
 
+    /**
+     * The page's address as `ref` shows it: a pop-up's blank page is its own, which the page that
+     * opened it may have written, and any other tab's is a new tab's.
+     */
+    const pageUrl = (ref: BrowserTabRef, contents: WebContents) => {
+      const id = strip.windowOf(ref);
+      return id !== undefined && strip.isPopup(id) ? contents.getURL() : shownUrl(contents);
+    };
     /** The open window that shows `ref`'s strip, if it is open. */
     const paneOf = (ref: BrowserTabRef): Pane | undefined => {
       const id = strip.windowOf(ref);
@@ -1701,7 +1709,7 @@ export const serveBrowser = (options: {
       if (asleep !== undefined) return asleepNow(at, asleep);
       if (tab === undefined || tab.contents.isDestroyed()) return null;
       const { contents } = tab;
-      const url = shownUrl(contents).slice(0, 8192);
+      const url = pageUrl(ref, contents).slice(0, 8192);
       // Where it is made to go shows from then on, though its page may take a moment to be left.
       const heading = tab.dialogs.heading();
       const pending = heading?.to ?? at.pending;
@@ -1982,7 +1990,7 @@ export const serveBrowser = (options: {
         onScreen(pane.window) &&
         bounds !== null &&
         at.failed === null &&
-        shownUrl(tab.contents) !== "";
+        pageUrl(ref, tab.contents) !== "";
       if (shows && covered) {
         if (pane.still === ref) return;
         pane.still = ref;
@@ -4643,8 +4651,22 @@ export const serveBrowser = (options: {
       forgetDownloads: downloads.forget,
       openPopup: (tab, id) => {
         const popup = popups.take(tab.ref, id);
-        if (popup !== null)
+        if (popup === null) return;
+        const inTab = () =>
           openFromPage(popup.to, kindOfTab(tab), { _tag: "beside", opener: tab.ref }, popup.load);
+        if (popup.window === null) return inTab();
+        // A window of its own is its page's to open, at its size and with the page to answer to.
+        const code = openingScript(popup.to, popup.window);
+        runFork(
+          Effect.andThen(
+            browser.personUsed(tab.ref),
+            Effect.promise(() =>
+              tab.contents
+                .executeJavaScriptInIsolatedWorld(ISOLATED_WORLD.popups, [{ code }], true)
+                .catch(inTab),
+            ),
+          ),
+        );
       },
       history,
       searchEngine: () => defaultEngine(addressBar).url,

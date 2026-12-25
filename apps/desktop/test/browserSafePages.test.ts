@@ -40,7 +40,10 @@ const button = (does: string) =>
 const DEALS = `<!doctype html><html><head><title>Deals</title></head><body>
 ${button("window.open('/sign-in','signin','width=420,height=380')")}
 <script>
-  setTimeout(() => { document.title = open('/ad') === null ? 'Deals: no ad' : 'Deals: ad'; }, 200);
+  setTimeout(() => {
+    open('/offer','offer','width=420,height=380');
+    document.title = open('/ad') === null ? 'Deals: no ad' : 'Deals: ad';
+  }, 200);
   addEventListener('message', (event) => { document.title = event.data; });
 </script></body></html>`;
 
@@ -48,8 +51,16 @@ const SIGN_IN = `<!doctype html><html><head><title>Sign in</title></head><body>
 ${button("opener.postMessage('Signed in','*');window.close()")}
 </body></html>`;
 
-const serve = (path: string) =>
-  path === "/ad" ? "<!doctype html><title>Ad</title>" : path === "/sign-in" ? SIGN_IN : DEALS;
+const OFFER = `<!doctype html><html><head><title>Offer</title></head><body>
+${button("window.open('','note','width=420,height=380').document.write('Written by its opener')")}
+</body></html>`;
+
+const PAGES: Readonly<Record<string, string>> = {
+  "/ad": "<!doctype html><title>Ad</title>",
+  "/offer": OFFER,
+  "/sign-in": SIGN_IN,
+};
+const serve = (path: string) => PAGES[path] ?? DEALS;
 
 /** Clicks the button of the page at `address`, as the window system gives the page a click. */
 const clickIn = (app: ElectronApplication, address: string) =>
@@ -205,6 +216,20 @@ const personBrowser = (name: string, args: ReadonlyArray<string> = []) =>
     return { app, window, go, tab };
   });
 
+/** Has the browser take the test's own certificate, which no one trusts. */
+const trusting = (app: ElectronApplication) =>
+  Effect.promise(() =>
+    app.evaluate(({ session }) =>
+      session
+        .fromPartition("persist:j3-browser")
+        .setCertificateVerifyProc((_request, callback) => callback(0)),
+    ),
+  );
+
+/** The page that says `site` has no secure connection. */
+const warningIn = (window: Page) => (site: string) =>
+  window.getByRole("heading", { name: `${site} doesn’t offer a secure connection` });
+
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("the pages of the desktop app's browser, kept safe", (it) => {
@@ -222,13 +247,56 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const bubble = yield* bubbleOf(app, "popups");
         yield* Effect.promise(async () => {
           await bubble.getByRole("button", { name: `${site}/ad` }).click({ timeout: STEP });
-          await tab("Ad").waitFor({ timeout: STEP });
-          // Opened, it is no longer one to open.
+          // In front, not only in the strip: it would come over the tab gone back to.
+          await window
+            .getByRole("tab", { name: "Ad", exact: true, selected: true })
+            .waitFor({ timeout: STEP });
           await tab("Deals: no ad").click({ timeout: STEP });
+          await window.getByRole("button", { name: "Pop-ups blocked" }).click({ timeout: STEP });
+        });
+        // One that asked for a size opens as it would have: at it, with the page that opened it.
+        const again = yield* bubbleOf(app, "popups");
+        yield* Effect.promise(() =>
+          again.getByRole("button", { name: `${site}/offer` }).click({ timeout: STEP }),
+        );
+        const offer = yield* popupWindow(app, `${site}/offer`);
+        const opened = yield* Effect.promise(async () => ({
+          size: await (await app.browserWindow(offer)).evaluate((own) => own.getContentSize()),
+          opener: await app.evaluate(
+            ({ webContents }, address) =>
+              webContents
+                .getAllWebContents()
+                .find((each) => each.getURL() === address)
+                ?.executeJavaScript("opener !== null"),
+            `${site}/offer`,
+          ),
+        }));
+        assert.deepStrictEqual(opened, { size: [420, 416], opener: true });
+        // Opened, they are no longer ones to open.
+        yield* Effect.promise(async () => {
           await window
             .getByRole("button", { name: "Pop-ups blocked" })
             .waitFor({ state: "hidden", timeout: STEP });
         });
+
+        // A window with no address shows the page its opener wrote in it.
+        yield* clickIn(app, `${site}/offer`);
+        yield* popupWindow(app, "about:blank");
+        yield* Effect.promise(() =>
+          app.evaluate(({ BaseWindow, WebContentsView }) =>
+            BaseWindow.getAllWindows().some((each) =>
+              each.contentView.children.some(
+                (view) =>
+                  view instanceof WebContentsView &&
+                  view.getVisible() &&
+                  view.webContents.getURL() === "about:blank",
+              ),
+            ),
+          ),
+        ).pipe(
+          Effect.repeat({ until: (shown) => shown, schedule: Schedule.spaced("100 millis") }),
+          Effect.timeout(STEP),
+        );
 
         yield* clickIn(app, `${site}/`);
         const popup = yield* popupWindow(app, `${site}/sign-in`);
@@ -257,16 +325,8 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         const home = yield* fakeSite(titled("Router"));
         const { app, window, go, tab } = yield* personBrowser("secure", args);
-        // The site's certificate is the test's own, which no one trusts.
-        yield* Effect.promise(() =>
-          app.evaluate(({ session }) =>
-            session
-              .fromPartition("persist:j3-browser")
-              .setCertificateVerifyProc((_request, callback) => callback(0)),
-          ),
-        );
-        const warning = (site: string) =>
-          window.getByRole("heading", { name: `${site} doesn’t offer a secure connection` });
+        yield* trusting(app);
+        const warning = warningIn(window);
         const info = window.getByRole("button", { name: "About this site" });
 
         // Nothing on this computer or the person's own network is asked for securely.

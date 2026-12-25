@@ -188,7 +188,6 @@ export function DesktopBrowser({
   const [zoomAnchor, setZoomAnchor] = useState<HTMLButtonElement | null>(null);
   const [zoomFocus, setZoomFocus] = useState<number | null>(null);
   const zoomLeftAt = useRef(Number.NEGATIVE_INFINITY);
-  // The bubble that offers another browser for protected video, the icon it hangs under, and each ask for it to take the keys.
   // What a site asks: the ask folded away under its icon, the icon, and each ask for its keys.
   const [folded, setFolded] = useState<string | null>(null);
   const [chipAnchor, setChipAnchor] = useState<HTMLButtonElement | null>(null);

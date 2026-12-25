@@ -1367,6 +1367,16 @@ export const makeDesktopBrowser = (options: {
                         const popup = viewFor(page.contents.session, {
                           adopted: adoptable(created),
                         });
+                        // Their own doing, or that of a page they are looking at, whose site they
+                        // always let open windows. What a bot leads waits behind.
+                        const forPerson =
+                          page.personLed() ||
+                          (!page.automated() &&
+                            !page.botLed() &&
+                            input.view.getVisible() &&
+                            inSight(input.view));
+                        // Nor does a tab for later (Ctrl+click, a middle click) come in front.
+                        const background = asked.disposition === "background-tab" || !forPerson;
                         run(
                           adopt({
                             ref: mintRef(),
@@ -1376,10 +1386,9 @@ export const makeDesktopBrowser = (options: {
                             adopted: true,
                             sent: asked.postBody != null,
                             opener: page.ref,
-                            // In front only of the person who opened it here, and not as a tab for
-                            // later (Ctrl+click, a middle click): what a bot opened waits behind.
-                            background: asked.disposition === "background-tab" || !page.personLed(),
-                            popup: popupPlace(asked),
+                            background,
+                            // A window of its own would come in front.
+                            popup: background ? null : popupPlace(asked),
                             persons: page.personVisits(),
                             announce: true,
                             // The bots on its opener are on it too, as the server lists them.

@@ -61,7 +61,15 @@ export const popupPlace = ({
 export interface HeldPopup {
   readonly to: string;
   readonly load: LoadURLOptions;
+  /** What its page asked a window of its own by, to open it by again; `null` for a tab, or a form's. */
+  readonly window: { readonly name: string; readonly features: string } | null;
 }
+
+/** The script a page opens `popup` by, as it asked for its window. */
+export const openingScript = (
+  to: string,
+  { name, features }: NonNullable<HeldPopup["window"]>,
+): string => `window.open(${[to, name, features].map((each) => JSON.stringify(each)).join(",")});0`;
 
 export interface PagePopups {
   /** Whether the window `page` opens now may open; one that may not is kept to open later. */
@@ -124,6 +132,10 @@ export const makePagePopups = (options: {
           url: asked.url === "about:blank" ? "" : asked.url.slice(0, 8192),
           to: asked.url,
           load: loadOf(asked),
+          window:
+            asked.postBody != null || popupPlace(asked) === null
+              ? null
+              : { name: asked.frameName, features: asked.features },
         });
         options.changed();
       }

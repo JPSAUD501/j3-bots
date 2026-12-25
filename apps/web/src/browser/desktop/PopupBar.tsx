@@ -42,10 +42,13 @@ export function PopupBar({
         <TabSiteInfo key={tab.ref} bridge={bridge} tab={tab} command={command} onCover={onCover} />
       )}
       {chip}
-      <Security tab={tab} led={tab !== null && tab.site !== null} />
-      <span className="min-w-0 flex-1 truncate" title={url}>
-        {url !== "" && <ShownAddress url={url} full={false} />}
-      </span>
+      {/* The room the address has, which "Not secure" leaves to it where it is little. */}
+      <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
+        <Security tab={tab} led={tab !== null && tab.site !== null} />
+        <span className="min-w-0 flex-1 truncate" title={url}>
+          {url !== "" && <ShownAddress url={url} full={false} />}
+        </span>
+      </div>
       {trailing}
     </div>
   );

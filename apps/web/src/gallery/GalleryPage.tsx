@@ -10362,6 +10362,24 @@ function DesktopBrowserSection() {
             )}
           />
         </Frame>
+        <Frame
+          label="A narrow window a page opened, at a site with no secure connection: the mark alone, for the address to have the room"
+          width={240}
+          height={320}
+        >
+          <DesktopBrowserFrame
+            state={desktopBrowserAt(
+              [
+                sampleDesktopTab("signin", {
+                  url: "http://old-accounts.example/sign-in",
+                  title: "Sign in",
+                  canGoBack: false,
+                }),
+              ],
+              { popup: true },
+            )}
+          />
+        </Frame>
         <Frame label="Tabs at the top, the page zoomed to 125 %" width={1100} height={640}>
           <DesktopBrowserFrame
             state={desktopBrowserAt(
