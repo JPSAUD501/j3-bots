@@ -224,6 +224,17 @@ const appsWhileStarting: Array<BrowserAppId> = [];
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
+  // A site that asks a tab for a certificate of the person's is answered there, by them
+  // (`browser/app.ts`). Any other request, as a worker's or the app's own, has nowhere to ask:
+  // Electron would send the first certificate that fits, so it is cancelled, as Chrome does.
+  app.on("select-client-certificate", (asked, _contents, _site, _offered, send) => {
+    if (asked.defaultPrevented) return;
+    asked.preventDefault();
+    // Sent none, Chromium would keep that for the site, and its tab would not ask. Electron has no
+    // call to cancel: it lets the request go once called with a certificate it cannot read
+    // (**Verified** on Linux, Electron 44.11.6).
+    Reflect.apply(send, undefined, [{}]);
+  });
   // Protected video in the browser (decision 0177): set up meanwhile, as the window opens.
   const protectedMedia = yield* startProtectedMedia();
   session.defaultSession.setUserAgent(appAgent);

@@ -28,10 +28,10 @@ import {
 // A site that asks for a certificate of the person's, as the person meets it:
 // the picker hangs from a chip at the start of the address, over the page,
 // names the site and lists the certificates that fit, the one sent holds for
-// that site alone, a site that opens in a new tab sends nothing unasked, and a
-// prompt on a tab a bot comes on stays for the person, whose Cancel sends none
-// and holds too. The sites are the test's own, and ask in a real handshake:
-// how Electron names one is part of what is checked.
+// that site alone, a site that opens in a new tab, or that a worker asks, is
+// sent nothing unasked, and a prompt on a tab a bot comes on stays for the
+// person, whose Cancel sends none and holds too. The sites are the test's own,
+// and ask in a real handshake: how Electron names one is part of what is checked.
 // The certificates, made as it runs, go in the store of a home of the check's
 // own, which Electron can fill on Linux alone. Needs OpenSSL 3, the web client
 // built and a display (`xvfb-run`), as the smoke does.
@@ -162,6 +162,17 @@ const asks = (app: ElectronApplication, site: string, url: string, count = 1) =>
     `for (let nth = 0; nth < ${count}; nth++) fetch(${JSON.stringify(url)} + nth, { mode: "no-cors", credentials: "include", cache: "no-store" }).catch(() => undefined)`,
   );
 
+/** Has that page ask `url` once a worker it starts, which has no tab to ask in, asked it and ended. */
+const asksAfterWorker = (app: ElectronApplication, site: string, url: string) => {
+  const get = `fetch(${JSON.stringify(url)}, { mode: "no-cors", credentials: "include", cache: "no-store" })`;
+  const worker = `onconnect = ({ ports: [page] }) => { const done = () => page.postMessage("done"); ${get}.then(done, done); }`;
+  return runIn(
+    app,
+    site,
+    `new SharedWorker("data:text/javascript," + encodeURIComponent(${JSON.stringify(worker)})).port.onmessage = () => ${get}.catch(() => undefined)`,
+  );
+};
+
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
   excludeTestServices: true,
 })("a site that asks for a certificate in the desktop app's browser", (it) => {
@@ -251,13 +262,14 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
         assert.strictEqual((yield* sent(5))[4], `${files}: Ana at the lab`);
 
-        // Another site asks: nothing goes before the person answers for it, and as a bot comes
-        // on the tab the prompt stays for them.
+        // Another site asks, a worker first: nothing goes before the person answers for it, the
+        // worker's request leaves it theirs to answer, and as a bot comes on the tab the prompt
+        // stays for them.
         // The address the person typed held the tab for them until the server published
         // that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
         const vpn = `vpn.test:${asking.port}`;
         const prompt = promptOf(vpn);
-        yield* asks(app, site, `https://${vpn}/`);
+        yield* asksAfterWorker(app, site, `https://${vpn}/`);
         yield* Effect.promise(() => prompt.waitFor({ timeout: STEP }));
         const tab = yield* browser.all.pipe(
           Stream.map(({ tabs }) =>
