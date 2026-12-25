@@ -3,7 +3,7 @@ import { type LicenseSection, readLicenses, SOURCE_CODE } from "@j3-bots/client-
 import { layout } from "@j3-bots/design-tokens";
 import { useNavigation } from "@react-navigation/native";
 import { File, Paths } from "expo-file-system";
-import { ChevronRight, ExternalLink, Scale } from "lucide-react-native";
+import { ExternalLink } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { FlatList, Linking, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,25 +14,13 @@ import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
+import { OpenRow } from "./rows.tsx";
 
 /** The way to the licenses, at the end of Settings' About. */
 export function LicensesRow() {
   const { t } = useI18n();
   const navigation = useNavigation<Navigation>();
-  return (
-    <PressScale
-      depth="row"
-      accessibilityRole="button"
-      onPress={() => navigation.push("licenses")}
-      className="min-h-12 flex-row items-center gap-3 rounded-lg px-3 active:bg-muted"
-    >
-      <Icon icon={Scale} size="lg" color="accent-muted-foreground" />
-      <Text numberOfLines={1} className="min-w-0 flex-1 text-base text-foreground">
-        {t("settings.sub.licenses")}
-      </Text>
-      <Icon icon={ChevronRight} color="accent-muted-foreground" />
-    </PressScale>
-  );
+  return <OpenRow label={t("settings.sub.licenses")} onPress={() => navigation.push("licenses")} />;
 }
 
 /**

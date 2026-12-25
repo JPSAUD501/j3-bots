@@ -37,6 +37,7 @@ export const en: SettingsTerms = {
     downloads: "files save folder",
     extensions: "add-ons addons plugins ad blocker ublock adblock",
     channel: "beta nightly preview stable versions",
+    licenses: "legal copyright notices credits",
   },
   settings: {
     name: "call me nickname username who i am name rename",
@@ -115,6 +116,7 @@ export const en: SettingsTerms = {
     apps: "download install android windows mac linux desktop apk phone mobile",
     signOut: "app log out logout leave exit disconnect",
     updateChannel: "beta nightly preview stable versions",
+    licenses: "open source third party agpl",
     stayConnected:
       "background battery connection always on permissions camera location calendar contacts photos",
     phoneAbilities: "permissions camera location calendar contacts sms allow photos",

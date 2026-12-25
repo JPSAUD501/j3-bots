@@ -210,8 +210,15 @@ type RoomFormFor =
   | { readonly _tag: "create"; readonly members?: ReadonlyArray<BotId> }
   | { readonly _tag: "edit" | "unarchive"; readonly roomId: RoomId };
 
-/** What `settingsPage` shows: every place of Settings but the two that have screens of their own (`useOpenPlace`). */
-export type SettingsPagePlace = Exclude<SettingsPlace, { readonly page: "connectors" | "secrets" }>;
+type AboutPlace = Extract<SettingsPlace, { readonly page: "about" }>;
+
+/** What `settingsPage` shows: every place of Settings but those that have screens of their own (`useOpenPlace`). */
+export type SettingsPagePlace =
+  | Exclude<SettingsPlace, { readonly page: "connectors" | "secrets" | "about" }>
+  | {
+      readonly page: "about";
+      readonly sub: Exclude<AboutPlace["sub"], { readonly _tag: "licenses" }>;
+    };
 
 export type Navigation = NativeStackNavigationProp<Screens>;
 

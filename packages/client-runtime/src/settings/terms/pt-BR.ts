@@ -42,6 +42,7 @@ export const ptBR: SettingsTerms = {
     extensions:
       "extensão complementos add-ons plugins bloqueador de anúncios propaganda propagandas ublock extensions addons adblock",
     channel: "beta nightly teste estável versões",
+    licenses: "legal direitos autorais créditos avisos",
   },
   settings: {
     name: "me chamar apelido usuário quem sou eu nome name username",
@@ -127,6 +128,7 @@ export const ptBR: SettingsTerms = {
     signOut:
       "app aplicativo saio logout desconectar deslogar encerrar sessão conta aparelho sign out log out",
     updateChannel: "beta nightly teste estável versões",
+    licenses: "código aberto livre terceiros open source agpl",
     stayConnected:
       "segundo plano bateria conexão sempre permissão permissões câmera localização agenda contatos fotos",
     phoneAbilities: "permissão permissões câmera localização agenda contatos sms permitir fotos",
