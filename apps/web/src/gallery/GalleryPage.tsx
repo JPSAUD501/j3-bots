@@ -240,7 +240,8 @@ import type {
 import { SettingsButton } from "../components/SettingsButton";
 import { WindowReading } from "../components/settings/Computer";
 import { SettingsPanel } from "../components/settings/SettingsPanel";
-import { UpdatesSection, WhereSection } from "../components/SettingsDialog";
+import { UpdatesSection } from "../components/SettingsDialog";
+import { WherePage } from "../components/settings/Where";
 import {
   type Pairing as PhonePairing,
   PairPhone,
@@ -8007,7 +8008,7 @@ function WhereSettings({ local, leftHere = false }: { local: boolean; leftHere?:
   const [startWithSystem, setStartWithSystem] = useState(false);
   return (
     <div className="flex flex-col gap-4 p-4">
-      <WhereSection
+      <WherePage
         server={
           local
             ? undefined

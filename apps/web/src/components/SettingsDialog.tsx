@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type Settings, type Skill } from "@j3-bots/contracts";
-import { useState } from "react";
 import { type SettingsSaves } from "@j3-bots/client-runtime";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import { useI18n } from "../app/context";
 import type {
   DesktopLocal,
-  DesktopServer,
   DesktopUpdate,
   RemoteServerUpdate,
   UpdateChannelSetting,
@@ -17,8 +15,6 @@ import { updateHasDetails } from "./ConnectionBanner";
 import { ServerUpdateRow } from "./ServerUpdate";
 import { UpdateChannelChoice } from "./UpdateChannelChoice";
 import { WhatsNewSection } from "./WhatsNew";
-import { ChangeServer } from "./ServerAddress";
-import { LeftHere, MoveToAnotherServer, StopUsingComputer, UseThisComputer } from "./LocalMode";
 import { ComputerPage } from "./settings/Computer";
 import { Section, SwitchRow } from "./SettingsSection";
 import { UsageSection } from "./UsageSection";
@@ -32,6 +28,7 @@ import { AccountPage, AccountsAdvancedPage, AccountsPage } from "./settings/Acco
 import { ConnectorsPage } from "./settings/Connectors";
 import { SecretsPage } from "./settings/Secrets";
 import { DevicesPage } from "./settings/Devices";
+import { WherePage } from "./settings/Where";
 import { GeneralPage } from "./settings/General";
 import type { SettingsIntents, SettingsProps } from "./settings/props";
 
@@ -125,7 +122,7 @@ export function PlaceBody({
     case "computer":
       return <ComputerPage intents={intents} />;
     case "where":
-      return <WhereSection server={intents.server} local={intents.local} />;
+      return <WherePage server={intents.server} local={intents.local} />;
     case "about":
       return (
         <>
@@ -153,74 +150,6 @@ export function PlaceBody({
         </>
       );
   }
-}
-
-/**
- * In the desktop app, where the bots live, and moving them: on this computer,
- * moving them and stopping using it; on a server,
- * its address, changing it and using this computer instead.
- */
-export function WhereSection({
-  server,
-  local,
-}: {
-  server: DesktopServer | undefined;
-  local: DesktopLocal | undefined;
-}) {
-  const { t } = useI18n();
-  const [leftHereDeleted, setLeftHereDeleted] = useState(false);
-  if (local !== undefined) {
-    return (
-      <>
-        <Section>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-sm">{t("settings.where.local")}</p>
-            <p className="text-2xs text-muted-foreground">{t("where.thisComputer.hint")}</p>
-          </div>
-        </Section>
-        {/* Moving and stopping take the bots off this computer: ruled off from the rest. */}
-        <Section apart>
-          <div className="flex flex-wrap items-start gap-2">
-            <MoveToAnotherServer onMove={local.moveAway} />
-            <StopUsingComputer onStop={local.stopUsing} />
-          </div>
-        </Section>
-      </>
-    );
-  }
-  if (server === undefined) return null;
-  return (
-    <Section>
-      <div className="flex flex-col gap-0.5">
-        <p className="text-sm">{t("settings.where.server")}</p>
-        <p className="font-mono text-2xs break-all text-muted-foreground">{server.address}</p>
-      </div>
-      <div className="flex flex-wrap items-start gap-2">
-        {server.chooseThisComputer !== undefined && (
-          <UseThisComputer address={server.address} onUse={server.chooseThisComputer} />
-        )}
-        <ChangeServer
-          address={server.address}
-          onChange={server.forget}
-          paired
-          className="items-start"
-        />
-      </div>
-      {server.leftHere !== undefined && !leftHereDeleted && (
-        <LeftHere
-          moved={server.leftHere.moved}
-          onDelete={() =>
-            server.leftHere === undefined
-              ? Promise.resolve(false)
-              : server.leftHere.deleteData().then((deleted) => {
-                  if (deleted) setLeftHereDeleted(true);
-                  return deleted;
-                })
-          }
-        />
-      )}
-    </Section>
-  );
 }
 
 /**
