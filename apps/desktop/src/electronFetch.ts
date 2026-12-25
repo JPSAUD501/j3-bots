@@ -2,6 +2,7 @@
 import { net } from "electron";
 import * as Result from "effect/Result";
 import { BODY_LIMIT, bodyCollector, responseOf } from "./answer.ts";
+import { answerPageless } from "./clientCertificates.ts";
 
 /**
  * `fetch` over Electron's network stack, the one the page uses (the system's
@@ -10,7 +11,8 @@ import { BODY_LIMIT, bodyCollector, responseOf } from "./answer.ts";
  * `net.fetch`, which rejects when asked not to follow a redirect,
  * `redirect: "manual"` answers the redirect itself, with its status. The
  * promise settles once, from every path, and nothing throws inside a `net`
- * event handler.
+ * event handler. A site that asks for a certificate of the person's is sent
+ * none, so one that can do without it still answers.
  */
 export const electronFetchUpTo =
   (limit: number): typeof globalThis.fetch =>
@@ -22,11 +24,18 @@ export const electronFetchUpTo =
       const signal = init?.signal ?? null;
       if (signal?.aborted === true) return reject(signal.reason);
       const mode = init?.redirect ?? "follow";
+      const url = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+      const { origin } = new URL(url);
       const request = net.request({
-        url: input instanceof Request ? input.url : input instanceof URL ? input.href : input,
+        url,
         method: init?.method ?? "GET",
         redirect: mode,
         credentials: "omit",
+      });
+      const stopAnswering = answerPageless((site, _offered, reply) => {
+        if (URL.parse(site)?.origin !== origin) return false;
+        reply("none");
+        return true;
       });
       let settled = false;
       const onAbort = () => fail(signal?.reason);
@@ -34,6 +43,7 @@ export const electronFetchUpTo =
       const settle = (outcome: Result.Result<Response, unknown>) => {
         if (settled) return;
         settled = true;
+        stopAnswering();
         signal?.removeEventListener("abort", onAbort);
         request.abort();
         Result.match(outcome, { onSuccess: resolve, onFailure: reject });

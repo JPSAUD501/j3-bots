@@ -27,6 +27,7 @@ import {
   webContents as allWebContents,
   type WebFrameMain,
 } from "electron";
+import type { CertificateReply } from "../clientCertificates.ts";
 import { framesOf } from "./frames.ts";
 import type { PageDialogs } from "./pageDialogs.ts";
 import { appScheme } from "./policy.ts";
@@ -82,7 +83,7 @@ export interface PagePermissions {
    * loaded again, which this waits for.
    */
   readonly automation: (tab: PermissionTab, automated: boolean) => Effect.Effect<void>;
-  /** What the site in the tab asks the person now. */
+  /** What the person is asked in the tab now: by its site, or by that of a pop-up it opened, on its way. */
   readonly asking: (ref: BrowserTabRef) => SitePrompt | null;
   /** What the tab's page captures. */
   readonly using: (ref: BrowserTabRef) => ReadonlyArray<BrowserCapture>;
@@ -110,14 +111,16 @@ export interface PagePermissions {
   /**
    * The site at `url` asks `tab`'s page for a certificate of the person's
    * among `certificates`: the one they chose for the site this run, or the
-   * one they choose now, or none (`null`).
+   * one they choose now, or none. Its request is cancelled where they never answer.
    */
   readonly chooseCertificate: (
     tab: PermissionTab,
     url: string,
     certificates: ReadonlyArray<Certificate>,
-    answer: (certificate: Certificate | null) => void,
+    answer: CertificateAnswer,
   ) => void;
+  /** Whether the person chose what the site at `url` is sent this run, in `tab`'s partition. */
+  readonly certificateChosen: (tab: PermissionTab, url: string) => boolean;
   /** `origin` asks again before it opens a link of `scheme` in its app, in `tab`'s partition or the shared one. */
   readonly askApp: (tab: PermissionTab | null, origin: string, scheme: string) => void;
 }
@@ -252,17 +255,24 @@ const notificationsOf = async (contents: WebContents) =>
 
 // ---------------------------------------------------------------------------
 
+/** Sends a site what the person chose for it, or cancels its request, unanswered. */
+type CertificateAnswer = (reply: CertificateReply) => void;
+
 /** A prompt waiting for the person, with what its answer does. */
 interface Pending {
   readonly prompt: SitePrompt;
+  /** Its turn among all the prompts: the tab shows its first until it is answered. */
+  readonly turn: number;
   /** What it asks of the site, for a page asking the same again meanwhile: it waits for this answer. */
   readonly asks?: string;
   /** Has a request asking the same wait for this answer too. */
   readonly join?: (granted: (granted: boolean) => void) => void;
+  /** The same, for a site's certificate. */
+  readonly joinCertificate?: (answer: CertificateAnswer) => void;
   readonly settle: (answer: SiteAnswer) => void;
   /**
-   * For a site's permissions: settles it as the decisions now say, once
-   * they changed elsewhere. Whether it did.
+   * For a site's permissions, and its certificate: settles it as what the
+   * person decided now says, once that changed elsewhere. Whether it did.
    */
   readonly recheck?: () => boolean;
   /** Stays as a bot comes on the tab: only the person answers it, on any tab (a certificate). */
@@ -297,6 +307,11 @@ export const makePagePermissions = (options: {
   readonly shared: SiteBook;
   /** The tab whose page `contents` is, if it is one of the browser's. */
   readonly tabOf: (contents: WebContents) => PermissionTab | undefined;
+  /**
+   * The tab the person answers the page of `ref` in: its own, or the one a pop-up no window draws
+   * yet opened from, `null` once that closed.
+   */
+  readonly askedIn: (ref: BrowserTabRef) => BrowserTabRef | null;
   /** Whether the person has the tab in front of them, on screen. */
   readonly inSight: (ref: BrowserTabRef) => boolean;
   /** What the windows show changed. */
@@ -317,10 +332,11 @@ export const makePagePermissions = (options: {
   const devices = new WeakMap<Session, Set<string>>();
   /**
    * The certificate the person chose for each site this run, by partition and
-   * the site's host and port, as Chromium keeps one: its fingerprint, or
-   * `null` for none.
+   * the site's origin, as Chromium keeps one by its host and port: its
+   * fingerprint, or `null` for none.
    */
   const certificates = new WeakMap<Session, Map<string, string | null>>();
+  let turns = 0;
   /** When the app showed each site's latest notifications. */
   const shownAt = new Map<string, Array<number>>();
   const icon = nativeImage.createFromPath(options.appIcon);
@@ -380,9 +396,9 @@ export const makePagePermissions = (options: {
   };
 
   /** Queues `pending` for the person; whether the tab had room for it. */
-  const queue = (entry: Followed, pending: Pending) => {
+  const queue = (entry: Followed, pending: Omit<Pending, "turn">) => {
     if (entry.pending.length >= MAX_PENDING) return false;
-    entry.pending.push(pending);
+    entry.pending.push({ ...pending, turn: turns++ });
     changed();
     return true;
   };
@@ -853,6 +869,10 @@ export const makePagePermissions = (options: {
     });
   };
 
+  /** The pages that ask in the tab `ref`: its own, and those of the pop-ups on their way from it. */
+  const askersIn = (ref: BrowserTabRef) =>
+    [...followed.values()].filter(({ tab }) => options.askedIn(tab.ref) === ref);
+
   /** The page of `ref` is gone, with what it asked. */
   const forgetPage = (ref: BrowserTabRef) => {
     const entry = followed.get(ref);
@@ -867,6 +887,9 @@ export const makePagePermissions = (options: {
       forgetPage(ref);
       for (const note of notes.get(ref)?.values() ?? []) note.close();
       notes.delete(ref);
+      // A pop-up that asked in it has nowhere left to ask: it goes with it.
+      for (const { tab, pending } of followed.values())
+        if (pending.length > 0 && options.askedIn(tab.ref) === null) tab.contents.close();
     },
     slept: forgetPage,
     automation: (tab, automated) =>
@@ -887,7 +910,10 @@ export const makePagePermissions = (options: {
           contents.off("destroyed", done);
         });
       }).pipe(Effect.timeoutOption(RELOAD_WAIT), Effect.asVoid),
-    asking: (ref) => followed.get(ref)?.pending[0]?.prompt ?? null,
+    asking: (ref) =>
+      askersIn(ref)
+        .flatMap(({ pending }) => pending)
+        .toSorted((a, b) => a.turn - b.turn)[0]?.prompt ?? null,
     using: (ref) => [...(followed.get(ref)?.held ?? [])].filter(isCapture),
     holding: (ref) => (followed.get(ref)?.held.size ?? 0) > 0,
     siteOf: (tab) => {
@@ -903,12 +929,14 @@ export const makePagePermissions = (options: {
         .map((origin) => settingsOf(shared, origin))
         .toSorted((a, b) => a.origin.localeCompare(b.origin)),
     answer: (ref, prompt, answer) => {
-      const entry = followed.get(ref);
-      const at = entry?.pending.findIndex((pending) => pending.prompt.id === prompt) ?? -1;
-      if (entry === undefined || at === -1) return;
-      const [pending] = entry.pending.splice(at, 1);
-      pending?.settle(answer);
-      changed();
+      for (const { pending } of askersIn(ref)) {
+        const at = pending.findIndex((each) => each.prompt.id === prompt);
+        if (at === -1) continue;
+        const [answered] = pending.splice(at, 1);
+        answered?.settle(answer);
+        changed();
+        return;
+      }
     },
     decide: (tab, origin, permission, decision) => {
       if (siteOrigin(origin) !== origin) return;
@@ -919,23 +947,34 @@ export const makePagePermissions = (options: {
       recheck(origin);
     },
     chooseCertificate: (tab, url, offered, answer) => {
-      const parsed = URL.parse(url);
-      if (parsed === null || offered.length === 0) return answer(null);
-      const site = parsed.host;
+      const origin = siteOrigin(url);
+      if (origin === null || offered.length === 0) return answer("none");
       const { session } = tab.contents;
       const kept = certificates.get(session) ?? new Map<string, string | null>();
       certificates.set(session, kept);
-      const byId = (id: string | null) =>
-        offered.find((certificate) => certificate.fingerprint === id) ?? null;
-      const chosen = kept.get(site);
-      if (chosen !== undefined && (chosen === null || byId(chosen) !== null))
-        return answer(byId(chosen));
+      const byId = (id: string) => offered.find((certificate) => certificate.fingerprint === id);
+      /** What the person chose for the site: none, or a certificate this takes; else they are asked. */
+      const chosen = () => {
+        const id = kept.get(origin);
+        return typeof id === "string" ? byId(id) : id;
+      };
+      const already = chosen();
+      if (already !== undefined) return answer(already ?? "none");
+      // The pop-up is on its way from a tab that closed: nowhere to ask, and none is sent unasked.
+      if (options.askedIn(tab.ref) === null) return tab.contents.close();
       const entry = follow(tab);
-      let settled = false;
+      // A page makes several connections to its site at a time: they wait for one answer.
+      const asks = `certificate ${origin} ${offered.map(({ fingerprint }) => fingerprint).join(" ")}`;
+      const same = entry.pending.find((pending) => pending.asks === asks);
+      if (same?.joinCertificate !== undefined) return same.joinCertificate(answer);
+      const waiting = [answer];
+      const settle = (reply: CertificateReply) => {
+        for (const each of waiting.splice(0)) each(reply);
+      };
       const queued = queue(entry, {
         prompt: {
           id: randomId(),
-          origin: parsed.origin,
+          origin,
           ask: {
             _tag: "certificate",
             choices: offered.slice(0, 100).map((certificate) => ({
@@ -946,18 +985,31 @@ export const makePagePermissions = (options: {
             })),
           },
         },
+        asks,
+        joinCertificate: (another) => waiting.push(another),
         forPerson: true,
         settle: (given) => {
-          if (settled) return;
-          settled = true;
-          const picked = given._tag === "choose" ? byId(given.choice) : null;
-          // Chosen or turned down by the person, it holds for the site until the app quits.
-          if (picked !== null || given._tag === "block")
-            kept.set(site, picked?.fingerprint ?? null);
-          answer(picked);
+          const picked = given._tag === "choose" ? (byId(given.choice) ?? null) : null;
+          // Not answered, nothing is kept for the site, here or by Chromium.
+          if (picked === null && given._tag !== "block") return settle("cancel");
+          settle(picked ?? "none");
+          // Chosen or turned down by the person, it holds for the site until the app quits, and
+          // answers what the site asks on the other tabs.
+          kept.set(origin, picked?.fingerprint ?? null);
+          recheck(origin);
+        },
+        recheck: () => {
+          const now = chosen();
+          if (now === undefined) return false;
+          settle(now ?? "none");
+          return true;
         },
       });
-      if (!queued) answer(null);
+      if (!queued) answer("cancel");
+    },
+    certificateChosen: (tab, url) => {
+      const origin = siteOrigin(url);
+      return origin !== null && certificates.get(tab.contents.session)?.has(origin) === true;
     },
     forget: (tab, origin) => {
       if (siteOrigin(origin) !== origin) return;

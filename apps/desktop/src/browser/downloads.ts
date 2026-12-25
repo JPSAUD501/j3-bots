@@ -33,6 +33,7 @@ import {
 import { DesktopSettings } from "../settings.ts";
 import { freeName, insecureDownload, runnableFile, savedName } from "./files.ts";
 import { makeKept } from "./kept.ts";
+import { siteOrigin } from "./permissions.ts";
 
 // The browser's downloads, as Chrome keeps them: where the person's go (the
 // folder they picked, or a save dialog when they asked for one), the warning
@@ -219,16 +220,26 @@ export interface Downloads {
    * `file`, in their downloads; `null` when it could not be put there.
    */
   readonly handedOver: (item: DownloadItem, file: string | null) => void;
-  /** The next download of `url` asks where to save it: the page's Save link as… and Save image as…. */
-  readonly saveAs: (url: string) => void;
   /**
-   * Carries out the person's command from a window of `kind`, `window` when
-   * it came from one: on that kind's downloads alone.
+   * The next download of `url`, which the person begins in `tab`, asks where
+   * to save it: the page's Save link as… and Save image as….
+   */
+  readonly saveAs: (url: string, tab: BrowserTabRef) => void;
+  /**
+   * The tab the person began, tried again or resumed a download in whose
+   * sites have yet to answer, to ask them there what `site` asks: the one from
+   * `site`, or the last, as a download may be sent on to any site.
+   */
+  readonly askedIn: (site: string) => BrowserTabRef | null;
+  /**
+   * Carries out a command from a window of `kind`, on that kind's downloads
+   * alone: the person's from the window they gave it in, or an extension's,
+   * from none.
    */
   readonly command: (
     asked: DownloadCommand,
     kind: BrowserWindowKind,
-    window: BrowserWindow | null,
+    from: CommandedFrom | null,
   ) => void;
   /** Forgets the shared downloads that ended and began since `since` (`null`: all of them); the files stay. */
   readonly forget: (since: number | null) => void;
@@ -259,6 +270,18 @@ export interface Downloads {
   readonly removeFile: (id: string) => Promise<boolean>;
   /** Tells `listener` each change to the list, until the answer is called. */
   readonly watch: (listener: () => void) => () => void;
+}
+
+/** The window a command came from, and the tab in front in it, if any. */
+interface CommandedFrom {
+  readonly window: BrowserWindow;
+  readonly tab: BrowserTabRef | null;
+}
+
+/** A download the person set going, by its address, and the tab they did it in. */
+interface SetGoing {
+  readonly url: string;
+  readonly tab: BrowserTabRef;
 }
 
 /** Whether `download` is still coming in, or waits to be: what the list never drops. */
@@ -386,10 +409,31 @@ export const makeDownloads = (options: {
           ),
       );
 
-    /** The `saveAs` addresses whose next download asks where to save it. */
-    const savingAs: Array<string> = [];
+    /** The downloads set going that have not begun yet, and whether each asks where to save it. */
+    const coming: Array<SetGoing & { readonly saveAs: boolean }> = [];
     /** The downloads from before the app restarted that the person resumed, by where they are written. */
-    const resuming = new Map<string, Download>();
+    const resuming = new Map<
+      string,
+      { readonly download: Download; readonly tab: BrowserTabRef | null }
+    >();
+    /** The downloads set going again whose sites have yet to answer. */
+    const goingOn = new Set<SetGoing>();
+    /** Has `item` carry on, as the person asked in `tab`, or an extension in none. */
+    const carryOn = (item: DownloadItem, tab: BrowserTabRef | null) => {
+      const cut = item.getState() === "interrupted";
+      // It tells at once that it goes on, and next once its site answered, or it failed.
+      item.resume();
+      if (!cut || tab === null) return;
+      const going = { url: item.getURL(), tab };
+      goingOn.add(going);
+      const answered = () => {
+        goingOn.delete(going);
+        item.off("updated", answered);
+        item.off("done", answered);
+      };
+      item.on("updated", answered);
+      item.on("done", answered);
+    };
 
     const mint = () => Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url");
 
@@ -552,20 +596,21 @@ export const makeDownloads = (options: {
     const person = (item: DownloadItem, from: DownloadSource) => {
       // One from before the app restarted, which the person resumed: it carries on where it was.
       if (item.getState() === "interrupted") {
-        const resumed = resuming.get(item.getSavePath());
-        if (resumed !== undefined) {
+        const asked = resuming.get(item.getSavePath());
+        if (asked !== undefined) {
+          const { download: resumed, tab } = asked;
           resuming.delete(item.getSavePath());
           resumed.session = from.session;
           follow(resumed, item);
-          if (resumed.entry.danger === null) item.resume();
+          if (resumed.entry.danger === null) carryOn(item, tab);
           changed(kindOf(resumed));
           return;
         }
       }
       const first = item.getURLChain()[0] ?? item.getURL();
       const insecure = insecureDownload(from.page, item.getURL());
-      const asked = savingAs.indexOf(first);
-      if (asked !== -1) savingAs.splice(asked, 1);
+      const at = coming.findIndex((each) => each.url === first);
+      const saveAs = at !== -1 && coming.splice(at, 1)[0]?.saveAs === true;
       // One an extension began: named, placed and asked for as it said.
       const waiting = begun.findIndex((each) => each.asked.url === first);
       const extension = waiting === -1 ? null : (begun.splice(waiting, 1)[0] ?? null);
@@ -575,7 +620,7 @@ export const makeDownloads = (options: {
       // An insecure one is warned about before anything else, the save dialog too.
       const conflicting =
         wanted?.conflict === "prompt" && NodeFS.existsSync(NodePath.join(into, name));
-      const asking = !insecure && ((wanted?.saveAs ?? (asked !== -1 || ask)) || conflicting);
+      const asking = !insecure && ((wanted?.saveAs ?? (saveAs || ask)) || conflicting);
       if (asking) {
         item.setSaveDialogOptions({ defaultPath: NodePath.join(into, name) });
       } else if (wanted?.conflict === "overwrite") {
@@ -640,10 +685,10 @@ export const makeDownloads = (options: {
     };
 
     /** Asks Chromium to carry on with `download`, from before the app restarted, where it stopped. */
-    const resumeKept = (download: Download) => {
+    const resumeKept = (download: Download, tab: BrowserTabRef | null) => {
       const { resume, path } = download;
       if (resume === null || path === null) return;
-      resuming.set(path, download);
+      resuming.set(path, { download, tab });
       options.shared.createInterruptedDownload({
         path,
         urlChain: [...resume.urlChain],
@@ -668,8 +713,10 @@ export const makeDownloads = (options: {
     const command = (
       asked: DownloadCommand,
       kind: BrowserWindowKind,
-      window: BrowserWindow | null,
+      from: CommandedFrom | null,
     ) => {
+      const window = from?.window ?? null;
+      const tab = from?.tab ?? null;
       switch (asked._tag) {
         case "seeDownloads": {
           const theirs = ofKind(kind);
@@ -735,9 +782,9 @@ export const makeDownloads = (options: {
         case "resumeDownload":
           if (!mine || download.entry.danger !== null) return;
           if (item !== null && (download.entry.state === "paused" || download.entry.resumable)) {
-            item.resume();
+            carryOn(item, tab);
           } else if (item === null && download.entry.state === "interrupted") {
-            resumeKept(download);
+            resumeKept(download, tab);
           }
           return;
         case "cancelDownload":
@@ -759,6 +806,7 @@ export const makeDownloads = (options: {
           remove(download.path);
           downloads.delete(download.entry.id);
           changed(kindOf(download));
+          if (tab !== null) coming.push({ url, tab, saveAs: false });
           (download.session ?? options.shared).downloadURL(url);
           return;
         }
@@ -766,8 +814,9 @@ export const makeDownloads = (options: {
           if (download.entry.danger === null) return;
           download.entry = { ...download.entry, danger: null };
           // It carries on, from where the warning paused it, or the quit stopped it.
-          if (item !== null && download.entry.state !== "completed") item.resume();
-          else if (item === null && download.entry.state === "interrupted") resumeKept(download);
+          if (item !== null && download.entry.state !== "completed") carryOn(item, tab);
+          else if (item === null && download.entry.state === "interrupted")
+            resumeKept(download, tab);
           return changed(kindOf(download));
         case "discardDownload":
           if (download.entry.danger === null) return;
@@ -814,8 +863,14 @@ export const makeDownloads = (options: {
       person,
       bot,
       handedOver,
-      saveAs: (url) => {
-        savingAs.push(url);
+      saveAs: (url, tab) => {
+        coming.push({ url, tab, saveAs: true });
+      },
+      askedIn: (site) => {
+        const waiting = [...coming, ...goingOn];
+        const origin = siteOrigin(site);
+        const its = waiting.findLast(({ url }) => siteOrigin(url) === origin);
+        return (its ?? waiting.at(-1))?.tab ?? null;
       },
       command,
       forget,

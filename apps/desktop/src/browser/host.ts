@@ -66,7 +66,12 @@ import {
   WebContentsView,
   webContents as allWebContents,
 } from "electron";
-import type { BrowserPresence, DesktopSiteSignIn, PointerVerbs } from "@j3-bots/desktop-bridge";
+import type {
+  BrowserPresence,
+  DesktopSiteSignIn,
+  PointerVerbs,
+  SitePrompt,
+} from "@j3-bots/desktop-bridge";
 import { cookieKeyOf, makeCookieLedger } from "./cookies.ts";
 import type { DownloadSource } from "./downloads.ts";
 import { freeName, savedName } from "./files.ts";
@@ -237,6 +242,12 @@ export interface DesktopBrowser {
   readonly tabs: () => ReadonlyArray<DesktopTab>;
   /** The tab whose page `contents` is. */
   readonly tabOf: (contents: WebContents) => DesktopTab | undefined;
+  /**
+   * The tab the person answers the page of `ref` in: its own; or, for a pop-up no window draws yet,
+   * as its first page has to come before it can be driven, the one it opened from, `null` once that
+   * closed.
+   */
+  readonly askedIn: (ref: BrowserTabRef) => BrowserTabRef | null;
   readonly local: Stream.Stream<LocalBrowserEvent>;
   /**
    * A tab the person opens in the app, at `url` or blank, or on the pages of
@@ -507,6 +518,8 @@ export interface BrowserPermissions {
    * nothing, and holds nothing a bot may not have, once this ends.
    */
   readonly automation: (tab: DesktopTab, automated: boolean) => Effect.Effect<void>;
+  /** What the person is asked in the tab `ref` now. */
+  readonly asking: (ref: BrowserTabRef) => SitePrompt | null;
 }
 
 /** Whether two of a tab's groups are the same as the server would list them. */
@@ -816,6 +829,8 @@ export const makeDesktopBrowser = (options: {
     const entries = new Map<BrowserTabRef, Entry>();
     /** The shared tabs with no page: a tab is here or in `entries`, never in both. */
     const sleeping = new Map<BrowserTabRef, Asleep>();
+    /** The tab each pop-up on its way opened from, until its first page comes. */
+    const comingFrom = new Map<BrowserTabRef, BrowserTabRef>();
     /** What is kept of the shared tab `ref`, whether it is awake or sleeps. */
     const shownOf = (ref: BrowserTabRef) => entries.get(ref) ?? sleeping.get(ref);
     /** Whether `ref` is some tab's, open or on its way. */
@@ -1326,6 +1341,7 @@ export const makeDesktopBrowser = (options: {
       function* (input) {
         const scope = yield* Scope.fork(hostScope);
         const contents = input.view.webContents;
+        if (input.opener !== null) comingFrom.set(input.ref, input.opener);
         const asleep = input.wakes?.asleep ?? null;
         if (asleep !== null) {
           asleep.coming = {
@@ -1348,6 +1364,14 @@ export const makeDesktopBrowser = (options: {
             signedIn: (origin, login) => current?.logins?.signedIn(origin, login),
             mintId: () => randomId(),
           });
+        /** Ends once the page waits for the person to choose the certificate its site asks for. */
+        const asked = Effect.callback<void>((resume) => {
+          const check = () => {
+            if (options.permissions.asking(input.ref) !== null) resume(Effect.void);
+          };
+          contents.on("select-client-certificate", check);
+          return Effect.sync(() => contents.off("select-client-certificate", check));
+        });
         const tab = yield* takeTab({
           ref: input.ref,
           private: input.private,
@@ -1436,14 +1460,23 @@ export const makeDesktopBrowser = (options: {
           },
           mintId: () => randomId(),
         }).pipe(
-          // One that wakes shows as it slept until its page comes; any other opens with it.
+          // One that wakes shows as it slept until its page comes; any other opens with it, or
+          // before it where its site asks for a certificate first and no tab it opened from can ask.
           Effect.tap((tab) =>
             asleep !== null
               ? Effect.void
-              : Effect.flatMap(tab.toFirst({}), () =>
-                  contents.isDestroyed() || contents.isCrashed()
-                    ? Effect.fail(failed("page", "The tab's page crashed as it opened."))
-                    : Effect.void,
+              : Effect.forkIn(tab.toFirst({}), scope).pipe(
+                  Effect.flatMap((first) => {
+                    const came = Fiber.join(first);
+                    return input.opener === null ? Effect.raceFirst(came, asked) : came;
+                  }),
+                  Effect.andThen(
+                    Effect.suspend(() =>
+                      contents.isDestroyed() || contents.isCrashed()
+                        ? Effect.fail(failed("page", "The tab's page crashed as it opened."))
+                        : Effect.void,
+                    ),
+                  ),
                 ),
           ),
           Scope.provide(scope),
@@ -1451,6 +1484,7 @@ export const makeDesktopBrowser = (options: {
             Effect.andThen(
               Scope.close(scope, Exit.void),
               Effect.sync(() => {
+                comingFrom.delete(input.ref);
                 if (!contents.isDestroyed()) contents.close();
               }),
             ),
@@ -1536,6 +1570,7 @@ export const makeDesktopBrowser = (options: {
           sleeping.delete(tab.ref);
         }
         entries.set(tab.ref, entry);
+        comingFrom.delete(tab.ref);
         if (entry.reported) drivers.set(tab.ref, tab.driver);
         // From here on it may close at any time, before it is told as opened too.
         contents.on("render-process-gone", () => run(ended(entry, true)));
@@ -2440,6 +2475,12 @@ export const makeDesktopBrowser = (options: {
       hostFor,
       tab: (ref) => entries.get(ref)?.tab,
       asleep: (ref) => sleeping.get(ref),
+      askedIn: (ref) => {
+        let at = ref;
+        for (let from = comingFrom.get(at); from !== undefined; from = comingFrom.get(at))
+          at = from;
+        return at === ref || entries.has(at) || sleeping.has(at) ? at : null;
+      },
       sleep,
       wake: (ref, to) => wake(ref, to),
       stopWaking: (ref) => {

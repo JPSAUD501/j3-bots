@@ -266,7 +266,7 @@ export const adoptable = (options: object): WebContents | undefined => {
   return allWebContents.fromId(given.id);
 };
 
-/** Resolves once `contents` has finished its first load, or failed it. */
+/** Resolves once `contents` has finished its first load, or failed it, or closed. */
 export const settled = (contents: WebContents) =>
   Effect.callback<void>((resume) => {
     if (!contents.isLoadingMainFrame() && contents.getURL() !== "") {
@@ -275,7 +275,11 @@ export const settled = (contents: WebContents) =>
     }
     const done = () => resume(Effect.void);
     contents.once("did-stop-loading", done);
-    return Effect.sync(() => contents.off("did-stop-loading", done));
+    contents.once("destroyed", done);
+    return Effect.sync(() => {
+      contents.off("did-stop-loading", done);
+      contents.off("destroyed", done);
+    });
   });
 
 /**
@@ -564,6 +568,7 @@ export const takeTab = (options: {
     let toOwn = false;
     if (restored === null) {
       yield* settled(contents);
+      if (contents.isDestroyed()) return yield* failed("The tab closed before its page came.");
       // The driver needs a page to be there.
       if (firstHeld !== null && contents.getURL() === "")
         yield* Effect.all([settled(contents), Effect.promise(() => replaceWith(BLANK_URL))], {

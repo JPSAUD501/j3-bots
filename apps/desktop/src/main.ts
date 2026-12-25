@@ -79,6 +79,7 @@ import { onWayland } from "./displayServer.ts";
 import { appIsUp, failed, notes, updateBegins, updateFailed } from "./crash/guard.ts";
 import { serveNotes } from "./crash/page.ts";
 import { keepsPage, noteEnd, watchHelpers, watchTab } from "./crash/windows.ts";
+import { answerTheRest } from "./clientCertificates.ts";
 import { electronFetch } from "./electronFetch.ts";
 import { APP_ID, userDataFolder } from "./identity.ts";
 import { startsHidden } from "./hiddenStart.ts";
@@ -224,6 +225,8 @@ const appsWhileStarting: Array<BrowserAppId> = [];
 
 const program = Effect.gen(function* () {
   yield* Effect.promise(() => app.whenReady());
+  // Before the app's first request.
+  answerTheRest();
   // Protected video in the browser (decision 0177): set up meanwhile, as the window opens.
   const protectedMedia = yield* startProtectedMedia();
   session.defaultSession.setUserAgent(appAgent);
