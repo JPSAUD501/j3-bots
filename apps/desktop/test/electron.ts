@@ -78,12 +78,17 @@ export const environment = (profile: string, programs?: string) => ({
  * The app on `profile`, started with `args` after the app's own, such as a
  * link to the app; with `protectedMedia`, it downloads the Widevine CDM as
  * the app does; with `programs`, a folder whose programs it finds first on
- * the path, as a stand-in for one installed on the computer.
+ * the path, as a stand-in for one installed on the computer; with `home`, that
+ * folder as the person's home.
  */
 export const launch = (
   profile: string,
   args: ReadonlyArray<string> = [],
-  options: { readonly protectedMedia?: boolean; readonly programs?: string } = {},
+  options: {
+    readonly protectedMedia?: boolean;
+    readonly programs?: string;
+    readonly home?: string;
+  } = {},
 ) =>
   Effect.acquireRelease(
     Effect.promise(() =>
@@ -95,7 +100,10 @@ export const launch = (
         ],
         // Playwright turns the sandbox off unless told it is there.
         chromiumSandbox: SANDBOXED,
-        env: environment(profile, options.programs),
+        env: {
+          ...environment(profile, options.programs),
+          ...(options.home === undefined ? {} : { HOME: options.home }),
+        },
         timeout: STEP,
       }),
     ),

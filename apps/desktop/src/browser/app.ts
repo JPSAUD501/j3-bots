@@ -230,7 +230,7 @@ import {
   makeDesktopBrowser,
   type SleepingTab,
 } from "./host.ts";
-import { siteOrigin } from "./permissions.ts";
+import { certificateAsker, siteOrigin } from "./permissions.ts";
 import { makeKept } from "./kept.ts";
 import { linkToServer, type ServerLink } from "./link.ts";
 import { certificateOf, makePageCertificates } from "./certificates.ts";
@@ -1243,11 +1243,12 @@ export const serveBrowser = (options: {
         certificates.watch(page);
         // A site asks for a certificate of the person's: they choose, as Chrome asks, where
         // Electron would send the first one there is.
-        page.contents.on("select-client-certificate", (asked, url, offered, send) => {
+        page.contents.on("select-client-certificate", (asked, hostAndPort, offered, send) => {
           // No window draws the tab yet, for them to choose.
           if (browser.tab(page.ref) === undefined && browser.asleep(page.ref) === undefined) return;
           asked.preventDefault();
-          permissions.chooseCertificate(page, url, offered, (certificate) => {
+          const site = certificateAsker(hostAndPort);
+          permissions.chooseCertificate(page, site, offered, (certificate) => {
             if (certificate !== null) send(certificate);
             // Electron's typings ask for a certificate; called with none, it sends none
             // (**Read** in Electron 44's `electron_api_app.cc`, `OnClientCertificateSelected`).

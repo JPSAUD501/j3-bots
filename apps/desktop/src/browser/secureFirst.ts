@@ -8,6 +8,7 @@ import type * as Scope from "effect/Scope";
 import type { WebContents } from "electron";
 import { usesHsts } from "./certificates.ts";
 import { asksToLeave, type PageDialogs } from "./pageDialogs.ts";
+import { certificateAsker } from "./permissions.ts";
 
 // A page the person types or follows to at a plain `http:` address is asked
 // for over `https:` first, as Chrome's HTTPS-First mode asks. A site with no
@@ -345,12 +346,9 @@ export const watchSecureFirst = (options: {
       if (isProxy) runFork(FiberHandle.clear(late));
       else answered(details.url);
     };
-    /**
-     * They are asked for a certificate of theirs, before the connection is made. Electron names the
-     * site by its host and port alone (**verified** on Linux, Electron 44).
-     */
-    const onCertificateAsked = (_event: Electron.Event, site: string) =>
-      answered(`https://${site}`);
+    /** They are asked for a certificate of theirs, before the connection is made. */
+    const onCertificateAsked = (_event: Electron.Event, hostAndPort: string) =>
+      answered(certificateAsker(hostAndPort));
     /**
      * No one vouches for a certificate of a private network's: the plain page is tried first, but
      * where the address names a port, which speaks one way alone, and has just spoken securely.

@@ -317,8 +317,8 @@ export const makePagePermissions = (options: {
   const devices = new WeakMap<Session, Set<string>>();
   /**
    * The certificate the person chose for each site this run, by partition and
-   * the site's host and port, as Chromium keeps one: its fingerprint, or
-   * `null` for none.
+   * the site's origin, as Chromium keeps one by its host and port: its
+   * fingerprint, or `null` for none.
    */
   const certificates = new WeakMap<Session, Map<string, string | null>>();
   /** When the app showed each site's latest notifications. */
@@ -919,15 +919,14 @@ export const makePagePermissions = (options: {
       recheck(origin);
     },
     chooseCertificate: (tab, url, offered, answer) => {
-      const parsed = URL.parse(url);
-      if (parsed === null || offered.length === 0) return answer(null);
-      const site = parsed.host;
+      const origin = siteOrigin(url);
+      if (origin === null || offered.length === 0) return answer(null);
       const { session } = tab.contents;
       const kept = certificates.get(session) ?? new Map<string, string | null>();
       certificates.set(session, kept);
       const byId = (id: string | null) =>
         offered.find((certificate) => certificate.fingerprint === id) ?? null;
-      const chosen = kept.get(site);
+      const chosen = kept.get(origin);
       if (chosen !== undefined && (chosen === null || byId(chosen) !== null))
         return answer(byId(chosen));
       const entry = follow(tab);
@@ -935,7 +934,7 @@ export const makePagePermissions = (options: {
       const queued = queue(entry, {
         prompt: {
           id: randomId(),
-          origin: parsed.origin,
+          origin,
           ask: {
             _tag: "certificate",
             choices: offered.slice(0, 100).map((certificate) => ({
@@ -953,7 +952,7 @@ export const makePagePermissions = (options: {
           const picked = given._tag === "choose" ? byId(given.choice) : null;
           // Chosen or turned down by the person, it holds for the site until the app quits.
           if (picked !== null || given._tag === "block")
-            kept.set(site, picked?.fingerprint ?? null);
+            kept.set(origin, picked?.fingerprint ?? null);
           answer(picked);
         },
       });

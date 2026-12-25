@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// @effect-diagnostics nodeBuiltinImport:off -- The sites that ask are a plain node:https server, and openssl makes the certificates.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeHttps from "node:https";
+import * as NodeTls from "node:tls";
 import { CommandId, ServerOrigin, type SharedBrowserTab } from "@j3-bots/contracts";
 import * as Server from "@j3-bots/server/testing";
 import { assert, it } from "@effect/vitest";
@@ -21,88 +25,124 @@ import {
   STEP,
 } from "./electron.ts";
 
-// A site that asks for a certificate of the person's (decision 0159), as the
-// person meets it: the picker hangs from a chip at the start of the address,
-// over the page, with the certificates that fit, the one sent holds for the site, and a prompt on a tab a bot
-// comes on stays for the person, whose Cancel sends none and holds too. The
-// site's request is Electron's `select-client-certificate` on the tab, raised
-// by the test with certificates of its own: a real one would need a
-// certificate in the system's store, which a CI runner has not. Needs the web
-// client built and a display (`xvfb-run`), as the smoke does.
+// A site that asks for a certificate of the person's, as the person meets it:
+// the picker hangs from a chip at the start of the address, over the page,
+// names the site and lists the certificates that fit, the one sent holds for
+// that site alone, and a prompt on a tab a bot comes on stays for the person,
+// whose Cancel sends none and holds too. The sites are the test's own, and
+// ask in a real handshake: how Electron names one is part of what is checked.
+// The certificates, made as it runs, go in the store of a home of the check's
+// own, which Electron can fill on Linux alone. Needs OpenSSL 3, the web client
+// built and a display (`xvfb-run`), as the smoke does.
 
 const PAGE = `<!doctype html><html><head><title>Fake Intranet</title></head>
 <body><h1>Fake Intranet</h1></body></html>`;
 
 /**
- * Raises the request of `url` for a certificate on the tab showing `site`,
- * offering one made up for each name, and keeps what the app sends, by its
- * fingerprint or `none`, in the main process's `sentCertificates`.
+ * Sites on the loopback, whatever their name, that ask for a certificate as
+ * the connection is made: their port, and whom the one sent with each request
+ * names, `none` without one, after the host the request is for.
  */
-const asks = (app: ElectronApplication, site: string, url: string, names: ReadonlyArray<string>) =>
+const askingSites = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const cert = yield* fs.readFileString(Server.TEST_TLS.cert);
+  const key = yield* fs.readFileString(Server.TEST_TLS.key);
+  const sent: Array<string> = [];
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      NodeHttps.createServer(
+        { cert, key, requestCert: true, rejectUnauthorized: false },
+        ({ headers, socket }, response) => {
+          const name =
+            socket instanceof NodeTls.TLSSocket ? socket.getPeerCertificate().subject?.CN : null;
+          sent.push(`${headers.host ?? ""}: ${name ?? "none"}`);
+          // The next request makes a connection of its own, which asks again.
+          response.writeHead(204, { connection: "close" }).end();
+        },
+      ),
+    ),
+    (server) =>
+      Effect.callback<void>((resume) => {
+        server.closeAllConnections();
+        server.close(() => resume(Effect.void));
+      }),
+  );
+  const port = yield* Effect.callback<number>((resume) => {
+    server.once("error", (cause) => resume(Effect.die(cause)));
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      resume(
+        address === null || typeof address === "string"
+          ? Effect.die("not an IP listener")
+          : Effect.succeed(address.port),
+      );
+    });
+  });
+  return { port, sent };
+});
+
+const openssl = (...args: ReadonlyArray<string>) =>
+  Effect.callback<void>((resume) => {
+    NodeChildProcess.execFile("openssl", args, (failure) =>
+      resume(failure === null ? Effect.void : Effect.die(failure)),
+    );
+  });
+
+/** Certificates of Ana's, in `folder`, as a person takes them into a browser: with their keys. */
+const certificatesIn = Effect.fnUntraced(function* (folder: string) {
+  // The first Chromium offers is the one that lasts longest.
+  const people = [
+    { name: "Ana Souza", days: "20" },
+    { name: "Ana at the lab", days: "10" },
+  ];
+  return yield* Effect.forEach(people, ({ name, days }) =>
+    Effect.gen(function* () {
+      const [cert, key, file] = [
+        `${folder}/cert.pem`,
+        `${folder}/key.pem`,
+        `${folder}/${name}.p12`,
+      ];
+      const by = ["-CA", Server.TEST_TLS.cert, "-CAkey", Server.TEST_TLS.key];
+      const made = ["-newkey", "rsa:2048", "-nodes", "-subj", `/CN=${name}`, "-days", days];
+      yield* openssl("req", "-x509", ...by, ...made, "-keyout", key, "-out", cert);
+      const both = ["-in", cert, "-inkey", key, "-passout", "pass:"];
+      yield* openssl("pkcs12", "-export", ...both, "-out", file);
+      return file;
+    }),
+  );
+});
+
+/** Puts `certificates` in the app's store, and has the browser take the sites' own. */
+const giveCertificates = (app: ElectronApplication, certificates: ReadonlyArray<string>) =>
+  Effect.promise(() =>
+    app.evaluate(async ({ app, session }, certificates) => {
+      for (const certificate of certificates) {
+        const result = await new Promise<number>((resolve) =>
+          app.importCertificate({ certificate, password: "" }, resolve),
+        );
+        if (result !== 0) throw new Error(`The certificate was not taken in: ${result}`);
+      }
+      session
+        .fromPartition("persist:j3-browser")
+        .setCertificateVerifyProc((_request, callback) => callback(0));
+    }, certificates),
+  );
+
+/** Has the page that shows `site` ask `url` for something, as for a picture of it, and goes on. */
+const asks = (app: ElectronApplication, site: string, url: string) =>
   Effect.promise(() =>
     app.evaluate(
-      ({ webContents }, { site, url, names }) => {
+      ({ webContents }, { site, url }) => {
         const page = webContents
           .getAllWebContents()
           .find((contents) => contents.getURL().startsWith(site));
-        if (page === undefined) return false;
-        const principal = (name: string): Electron.CertificatePrincipal => ({
-          commonName: name,
-          organizations: [],
-          organizationUnits: [],
-          locality: "",
-          state: "",
-          country: "",
-        });
-        const made = (name: string, issuer: string): Electron.Certificate => {
-          const certificate: Electron.Certificate = {
-            data: "",
-            fingerprint: `sha256/${name}`,
-            subject: principal(name),
-            subjectName: name,
-            issuer: principal(issuer),
-            issuerName: issuer,
-            get issuerCert(): Electron.Certificate {
-              return certificate;
-            },
-            serialNumber: "01",
-            validStart: 1_700_000_000,
-            validExpiry: 1_900_000_000,
-          };
-          return certificate;
-        };
-        const kept: unknown = Reflect.get(globalThis, "sentCertificates");
-        const sent = Array.isArray(kept)
-          ? kept.filter((value): value is string => typeof value === "string")
-          : [];
-        Reflect.set(globalThis, "sentCertificates", sent);
-        page.emit(
-          "select-client-certificate",
-          { preventDefault: () => undefined },
-          url,
-          names.map((name) => made(name, "Fake Staff CA")),
-          (certificate?: Electron.Certificate) => sent.push(certificate?.fingerprint ?? "none"),
+        if (page === undefined) throw new Error("no tab shows the site");
+        return page.executeJavaScript(
+          `void fetch(${JSON.stringify(url)}, { mode: "no-cors", credentials: "include", cache: "no-store" }).catch(() => undefined)`,
         );
-        return true;
       },
-      { site, url, names },
+      { site, url },
     ),
-  ).pipe(
-    Effect.filterOrFail(
-      (raised) => raised,
-      () => "no tab shows the site",
-    ),
-    Effect.orDie,
-  );
-
-const sentCertificates = (app: ElectronApplication) =>
-  Effect.promise(() =>
-    app.evaluate((): ReadonlyArray<string> => {
-      const kept: unknown = Reflect.get(globalThis, "sentCertificates");
-      return Array.isArray(kept)
-        ? kept.filter((value): value is string => typeof value === "string")
-        : [];
-    }),
   );
 
 it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
@@ -122,12 +162,23 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-certificates-" });
         const server = yield* Schema.decodeEffect(ServerOrigin)(origin.origin);
         const site = yield* fakeSite(PAGE);
+        const asking = yield* askingSites;
         const browser = yield* Server.Browser;
 
-        const app = yield* launch(profile, [linkTo({ _tag: "pair", server, code })]);
+        const app = yield* launch(
+          profile,
+          [
+            linkTo({ _tag: "pair", server, code }),
+            // One site at the port a secure address leaves out, and one at another.
+            `--host-resolver-rules=MAP staff.test:443 127.0.0.1:${asking.port}, MAP *.test 127.0.0.1`,
+          ],
+          { home: profile },
+        );
+        yield* giveCertificates(app, yield* certificatesIn(profile));
         const main = yield* mainWindow(app);
+        /** The first `count` answers the sites got, once there are as many. */
         const sent = (count: number) =>
-          sentCertificates(app).pipe(
+          Effect.sync(() => asking.sent.slice()).pipe(
             Effect.repeat({
               until: (all) => all.length >= count,
               schedule: Schedule.spaced("100 millis"),
@@ -148,31 +199,34 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         });
 
         // The picker lists each certificate with its issuer, the first chosen, as Chrome's does.
-        yield* asks(app, site, "https://staff.test/", ["Ana Souza", "Ana at the lab"]);
-        const prompt = (yield* bubbleOf(app, "site")).getByRole("dialog", {
-          name: /asks for a certificate to identify you$/,
-        });
+        yield* asks(app, site, "https://staff.test/");
+        const bubble = yield* bubbleOf(app, "site");
+        const promptOf = (host: string) =>
+          bubble.getByRole("dialog", { name: `${host} asks for a certificate to identify you` });
         yield* Effect.promise(async () => {
+          const prompt = promptOf("staff.test");
           await prompt.waitFor({ timeout: STEP });
           const first = prompt.getByRole("radio", { name: /^Ana Souza/ });
           await first.waitFor({ timeout: STEP });
           assert.strictEqual(await first.getAttribute("aria-checked"), "true");
-          assert.include(await first.textContent(), "Fake Staff CA");
+          assert.include(await first.textContent(), "Issued by j3-bots.test");
           await prompt.getByRole("radio", { name: /^Ana at the lab/ }).click({ timeout: STEP });
           await prompt.getByRole("button", { name: "Send" }).click({ timeout: STEP });
           await prompt.waitFor({ state: "hidden", timeout: STEP });
         });
-        assert.deepStrictEqual(yield* sent(1), ["sha256/Ana at the lab"]);
+        assert.deepStrictEqual(yield* sent(1), ["staff.test: Ana at the lab"]);
 
         // The same site asks again: what the person sent goes, with nothing asked.
-        yield* asks(app, site, "https://staff.test/", ["Ana Souza", "Ana at the lab"]);
-        assert.deepStrictEqual(yield* sent(2), ["sha256/Ana at the lab", "sha256/Ana at the lab"]);
-        assert.isFalse(yield* Effect.promise(() => prompt.isVisible()));
+        yield* asks(app, site, "https://staff.test/");
+        assert.strictEqual((yield* sent(2))[1], "staff.test: Ana at the lab");
 
-        // Another site asks, and a bot comes on the tab: the prompt stays for the person.
+        // Another site asks: nothing goes before the person answers for it, and as a bot comes
+        // on the tab the prompt stays for them.
         // The address the person typed held the tab for them until the server published
         // that their hold ended, 10 s on (`BROWSER_PERSON_HOLD_MS`).
-        yield* asks(app, site, "https://vpn.test/", ["Ana Souza"]);
+        const vpn = `vpn.test:${asking.port}`;
+        const prompt = promptOf(vpn);
+        yield* asks(app, site, `https://${vpn}/`);
         yield* Effect.promise(() => prompt.waitFor({ timeout: STEP }));
         const tab = yield* browser.all.pipe(
           Stream.map(({ tabs }) =>
@@ -185,16 +239,16 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
         );
         yield* browser.tools.act(Server.by(bot.id), tab.ref, { action: "click", locator: "h1" });
         assert.isTrue(yield* Effect.promise(() => prompt.isVisible()));
+        assert.strictEqual(asking.sent.length, 2);
 
         // Cancel sends none, and that holds for the site too.
         yield* Effect.promise(async () => {
           await prompt.getByRole("button", { name: "Cancel" }).click({ timeout: STEP });
           await prompt.waitFor({ state: "hidden", timeout: STEP });
         });
-        assert.strictEqual((yield* sent(3))[2], "none");
-        yield* asks(app, site, "https://vpn.test/", ["Ana Souza"]);
-        assert.strictEqual((yield* sent(4))[3], "none");
-        assert.isFalse(yield* Effect.promise(() => prompt.isVisible()));
+        assert.strictEqual((yield* sent(3))[2], `${vpn}: none`);
+        yield* asks(app, site, `https://${vpn}/`);
+        assert.strictEqual((yield* sent(4))[3], `${vpn}: none`);
       }),
     { timeout: 180_000 },
   );
