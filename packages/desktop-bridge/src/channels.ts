@@ -327,7 +327,7 @@ export const IPC_CHANNELS = {
   browserPreview: "j3bots:browser-preview",
   /** `BrowserLastBot`, from the main window's page: the bot a page's menu offers to ask. Not answered. */
   browserLastBot: "j3bots:browser-last-bot",
-  /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu. */
+  /** From the main process, to the main window's page: `BrowserAsk`, from a page's menu, when quick access did not take it. */
   browserAsk: "j3bots:browser-ask",
   /** Answers `BrowserHome`. */
   browserHome: "j3bots:browser-home",

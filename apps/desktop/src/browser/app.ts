@@ -618,6 +618,11 @@ export const serveBrowser = (options: {
   readonly protectedMedia: ProtectedMedia;
   /** Whether the app closes with the last of the browser's windows, and every tab with it. */
   readonly closesWithBrowser: () => boolean;
+  /**
+   * Opens quick access over `over`, the window whose page the person asks a
+   * bot about, and answers whether it did: else the main window takes the ask.
+   */
+  readonly takeAsk: (asked: BrowserAsk, over: BrowserWindow | null) => boolean;
 }): Effect.Effect<
   BrowserApp,
   never,
@@ -1417,10 +1422,10 @@ export const serveBrowser = (options: {
       Effect.forkScoped,
     );
 
-    /** Who is on each tab, as the main window's page last said, and the bot it showed last. */
+    /** Who is on each tab, as the main window's page last said, and the bot it showed last, or one asked since. */
     let presence: BrowserPresence = [];
     let lastBot: BrowserLastBot = null;
-    /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown. */
+    /** The bot a page's menu offers to ask: the one on the tab, most recent first, else the last one shown or asked. */
     const askableOn = (ref: BrowserTabRef): BrowserAskable | null => {
       const onTab = presence.find((each) => each.tab === ref)?.bots[0];
       return onTab === undefined ? lastBot : { id: onTab.id, name: onTab.profile.name };
@@ -3825,7 +3830,10 @@ export const serveBrowser = (options: {
       }
     };
 
-    /** Hands what the person asked about to the main window's page, which opens the bot's conversation with it. */
+    /**
+     * Hands what the person asked about to quick access, which opens over the page on the bot's
+     * conversation with it, or, while that has nothing to show, to the main window's page.
+     */
     const ask = (ref: BrowserTabRef, bot: BrowserAskable, about: MenuAsked) => {
       const tab = browser.tab(ref);
       if (tab === undefined || tab.private) return;
@@ -3849,7 +3857,12 @@ export const serveBrowser = (options: {
           about: within(about, file),
         });
         const { main } = options;
-        if (Option.isNone(asked) || main.isDestroyed()) return;
+        if (Option.isNone(asked)) return;
+        if (options.takeAsk(asked.value, windowOf(ref))) {
+          lastBot = bot;
+          return;
+        }
+        if (main.isDestroyed()) return;
         main.webContents.send(IPC_CHANNELS.browserAsk, encodeAsk(asked.value));
         if (main.isMinimized()) main.restore();
         main.show();

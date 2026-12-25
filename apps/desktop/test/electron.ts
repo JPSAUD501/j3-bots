@@ -133,6 +133,36 @@ export const mainWindow = (app: ElectronApplication) =>
     Effect.orDie,
   );
 
+/** Quick access's page, once it has one. */
+export const quickAccessPage = (app: ElectronApplication) =>
+  Effect.sync(() =>
+    app.windows().find((page) => URL.parse(page.url())?.pathname === "/quick"),
+  ).pipe(
+    Effect.filterOrFail(
+      (page): page is Page => page !== undefined,
+      () => "not yet",
+    ),
+    Effect.retry(Schedule.spaced("100 millis")),
+    Effect.timeout(STEP),
+    Effect.orDie,
+  );
+
+/** Whether the quick access window shows. */
+export const quickAccessShows = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().some(
+      (window) =>
+        URL.parse(window.webContents.getURL())?.pathname === "/quick" && window.isVisible(),
+    ),
+  );
+
+/** Waits until quick access shows, or no longer does. */
+export const quickAccessTo = (app: ElectronApplication, shows: boolean) =>
+  Effect.promise(() => quickAccessShows(app)).pipe(
+    Effect.repeat({ until: (now) => now === shows, schedule: Schedule.spaced("100 millis") }),
+    Effect.timeout(STEP),
+  );
+
 /** The browser's own window's page, once it has one. */
 const browserWindowOf = (app: ElectronApplication) =>
   Effect.sync(() =>

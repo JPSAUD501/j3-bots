@@ -32,7 +32,8 @@ export type BrowserAskable = typeof BrowserAskable.Type;
 /**
  * The bot whose conversation the main window's page last showed, while it
  * still has it, from that page: the one the menu offers to ask on a tab no
- * bot is on. `null` before any, or once it is gone.
+ * bot is on, unless another was asked since. `null` before any, or once it is
+ * gone.
  */
 export const BrowserLastBot = Schema.NullOr(BrowserAskable);
 export type BrowserLastBot = typeof BrowserLastBot.Type;
@@ -62,9 +63,10 @@ export const AskedAbout = Schema.Union([
 export type AskedAbout = typeof AskedAbout.Type;
 
 /**
- * From the main process to the main window's page: open `bot`'s
- * conversation with `about` in its composer. `page` is the page it came
- * from, and `tab` the tab that shows it.
+ * From the main process to the page of quick access, as it opens over the
+ * page asked about, or of the main window when quick access has nothing to
+ * show: open `bot`'s conversation with `about` in its composer. `page` is the
+ * page it came from, and `tab` the tab that shows it.
  */
 export const BrowserAsk = Schema.Struct({
   bot: BotId,

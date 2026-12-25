@@ -19,6 +19,8 @@ import {
   mainWindow,
   openBrowser,
   pairFromLink,
+  quickAccessPage,
+  quickAccessTo,
   STEP,
 } from "./electron.ts";
 import { makeDictionary, makePdf } from "./pageFiles.ts";
@@ -26,8 +28,8 @@ import { makeDictionary, makePdf } from "./pageFiles.ts";
 // Inside a page of the development build's browser, as the person uses it: a
 // PDF shows, and find in page finds its text, while a page cannot frame the
 // PDF viewer itself; the page's menu offers a link's actions, copies it and
-// its text, hands it to a bot's composer, and copies a link to the highlight
-// of a selection; a misspelled word in a
+// its text, opens quick access over the page with it in a bot's composer, and
+// copies a link to the highlight of a selection; a misspelled word in a
 // field has the spell checker's suggestions, from a dictionary the fake site
 // serves; the page's full screen, asked by the person, fills the window; and a
 // site zoomed to 125% is at 125% after the app starts again.
@@ -316,12 +318,18 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
     () =>
       Effect.gen(function* () {
         const origin = yield* Server.origin;
-        const bot = yield* (yield* Server.Bots).create({
+        const bots = yield* Server.Bots;
+        // The first bot is the one quick access opens on when nothing says which.
+        const first = yield* bots.create({
+          commandId: CommandId.make("in-page-first-bot"),
+          draft: { name: "Kitchen Bot", job: "" },
+        });
+        const bot = yield* bots.create({
           commandId: CommandId.make("in-page-bot"),
           draft: { name: "Garden Bot", job: "" },
         });
-        // The bot's first turn ends without a word, so the composer does not wait for its hello.
-        yield* Server.turnFinishes(bot.id);
+        // A bot's first turn ends without a word, so the composer does not wait for its hello.
+        for (const { id } of [first, bot]) yield* Server.turnFinishes(id);
         const { code } = yield* (yield* Server.Devices).startPairing;
         const fs = yield* FileSystem.FileSystem;
         const profile = yield* fs.makeTempDirectoryScoped({ prefix: "j3-desktop-in-page-" });
@@ -399,14 +407,53 @@ it.layer(Layer.mergeAll(Server.layer(Layer.empty), NodeServices.layer), {
               }, site),
             );
             yield* rightClick(app, page, site, "#link");
-            // The link as a chip in the draft: its words and the page's title, not its address.
+            // Quick access comes over the page, on the bot the menu named, with the link as a
+            // chip in its composer, its words and the page's title, and the cursor after it.
             yield* choose(page, "Ask Garden Bot about this link");
+            yield* quickAccessTo(app, true);
+            const quick = yield* quickAccessPage(app);
+            const field = quick.getByRole("combobox", { name: `Message ${bot.profile.name}` });
+            const question = "is where the roses are?";
+            yield* Effect.promise(async () => {
+              await field.getByText("The next page", { exact: true }).waitFor({ timeout: STEP });
+              await quick.keyboard.insertText(` ${question}`);
+              await quick.keyboard.press("Enter");
+              await field.filter({ hasNotText: question }).waitFor({ timeout: STEP });
+              await quick.getByText(question).first().waitFor({ timeout: STEP });
+              await quick.keyboard.insertText("Half a thought");
+              await quick.keyboard.press("Escape");
+            });
+            // Escape puts it away, and the keys go back to the page's window.
+            yield* quickAccessTo(app, false);
+            const browserHasKeys = Effect.promise(() =>
+              app.evaluate(
+                ({ BrowserWindow }) =>
+                  URL.parse(BrowserWindow.getFocusedWindow()?.webContents.getURL() ?? "")
+                    ?.pathname === "/browser",
+              ),
+            );
+            yield* browserHasKeys.pipe(
+              Effect.repeat({ until: (has) => has, schedule: Schedule.spaced("100 millis") }),
+              Effect.timeout(STEP),
+            );
+            yield* Server.turnFinishes(bot.id);
+
+            // Asked about again, what was being written stays, and going back to the page's
+            // window puts it away.
+            yield* rightClick(app, page, site, "#link");
+            yield* choose(page, "Ask Garden Bot about this link");
+            yield* quickAccessTo(app, true);
             yield* Effect.promise(() =>
-              main
-                .getByRole("combobox", { name: `Message ${bot.profile.name}` })
+              field
+                .filter({ hasText: "Half a thought" })
                 .getByText("The next page", { exact: true })
                 .waitFor({ timeout: STEP }),
             );
+            yield* Effect.promise(async () => {
+              const window = await app.browserWindow(page);
+              await window.evaluate((browser) => browser.focus());
+            });
+            yield* quickAccessTo(app, false);
 
             // An image's menu, and the page's own where nothing is under the pointer.
             assert.include(yield* rightClick(app, page, site, "#picture"), "Copy image address");

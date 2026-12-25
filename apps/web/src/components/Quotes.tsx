@@ -358,7 +358,7 @@ function QuoteChip({
 
 /** A chip in the composer's text: a passage the draft places, or a page it asks about. */
 export const inlineDraftChip =
-  "arrive mx-0.5 inline-flex h-6 max-w-56 items-center gap-0.5 rounded-md border border-border bg-muted ps-1.5 align-middle text-xs leading-none text-foreground select-none";
+  "arrive mx-0.5 inline-flex h-6 max-w-[min(--spacing(56),calc(100%-(--spacing(1))))] items-center gap-0.5 rounded-md border border-border bg-muted ps-1.5 align-middle text-xs leading-none text-foreground select-none";
 
 /** An inline chip's way out in the composer: it leaves the field its focus and caret. */
 export function InlineChipRemove({

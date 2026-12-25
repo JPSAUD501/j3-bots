@@ -42,10 +42,15 @@ function usePageFace(
             className="shrink-0 rounded-sm"
           />
         )}
-        {words !== null && <span className="min-w-0 truncate">{words}</span>}
-        <span className={cn("min-w-0 truncate", words !== null && "max-w-[8em] opacity-70")}>
-          {title}
-        </span>
+        {words === null ? (
+          <span className="min-w-0 truncate">{title}</span>
+        ) : (
+          // Short of room, the two share it evenly, so a few words show whole before the title does.
+          <span className="grid min-w-0 grid-cols-[auto_fit-content(8em)] justify-start gap-1">
+            <span className="truncate">{words}</span>
+            <span className="truncate opacity-70">{title}</span>
+          </span>
+        )}
       </>
     ),
   };
@@ -67,7 +72,10 @@ export function InlineDraftPage({
   const { t } = useI18n();
   const { face, tip } = usePageFace(page, "sm");
   return (
-    <span title={tip} className={cn(inlineDraftChip, "max-w-64 gap-1")}>
+    <span
+      title={tip}
+      className={cn(inlineDraftChip, "max-w-[min(--spacing(64),calc(100%-(--spacing(1))))] gap-1")}
+    >
       {face}
       <InlineChipRemove label={t("page.remove")} unavailable={unavailable} onRemove={onRemove} />
     </span>
