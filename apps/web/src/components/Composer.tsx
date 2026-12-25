@@ -915,7 +915,7 @@ export function Composer({
             </ul>
           )}
         </Fold>
-        {dictation.offered && <DictationNotice dictation={dictation} />}
+        {dictation.offered && <DictationNotice key={draftKey} dictation={dictation} />}
         {onUnquote !== undefined && (
           <DraftQuoteChips
             quotes={shownQuotes.above}

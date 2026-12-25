@@ -12,7 +12,8 @@ const emptied = FadeIn.duration(motion.state).delay(motion.state);
 /**
  * The rows of a list on a screen: one that goes fades away as the others close
  * up, and one that comes fades in as they make room. What was there as the
- * screen opened is simply there, and a screen that is left goes as it is.
+ * screen opened is simply there. Reanimated lets a screen that is popped go as
+ * it is by itself: its `skipExiting` would also stop a single row from fading.
  * What stands after them on the screen goes in `AfterRows`, to move with them.
  */
 export function Rows<T>({
@@ -29,7 +30,7 @@ export function Rows<T>({
   readonly children: (item: T) => ReactNode;
 }) {
   return (
-    <LayoutAnimationConfig skipEntering skipExiting>
+    <LayoutAnimationConfig skipEntering>
       {items.map((item) => (
         <Animated.View key={keyOf(item)} entering={arriving} exiting={leaving} layout={closing}>
           {children(item)}

@@ -84,7 +84,7 @@ export function PinnedStrip({
         rowGap: PIN_BAND.rowGap,
       }}
     >
-      <LayoutAnimationConfig skipEntering skipExiting>
+      <LayoutAnimationConfig skipEntering>
         {tiles.map((tile) => {
           const key = pinKeyText(pinKeyOf(tile));
           return (

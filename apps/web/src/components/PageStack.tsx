@@ -43,7 +43,11 @@ const showing = (
     ...pages.flatMap((page) =>
       keyOf(page) === key
         ? []
-        : [page === shown ? { ...page, to: deeper ? ("start" as const) : ("end" as const) } : page],
+        : [
+            page === shown
+              ? { ...page, from: null, to: deeper ? ("start" as const) : ("end" as const) }
+              : page,
+          ],
     ),
     { path, content, from: deeper ? ("end" as const) : ("start" as const), to: null },
     // The deeper one is always the later one, so no page moves in the document, which would end its motion.
