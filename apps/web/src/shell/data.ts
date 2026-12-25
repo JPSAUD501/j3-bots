@@ -30,7 +30,7 @@ import type {
   VoiceClient,
 } from "@j3-bots/client-runtime";
 import type { ConnectorsPlace, ThemeChoice } from "@j3-bots/client-runtime/presentation";
-import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { SettingsAsked } from "../components/settings/place";
 import type {
   AppTarget,
   BotAppSummary,
@@ -299,7 +299,7 @@ export interface ShellData {
    * Where Settings is, a page or what opened under it; null for its list of
    * pages on a narrow screen, and its first page on a wide one.
    */
-  readonly settingsPlace: SettingsPlace | null;
+  readonly settingsPlace: SettingsAsked | null;
   /** The operator's secrets: their state, and the saved ones while they can be used. */
   readonly secrets: SecretsView;
   readonly telegram: TelegramView;
@@ -317,7 +317,8 @@ export interface ShellData {
   readonly recentTurns: RecentTurnsState;
   /**
    * The sites the person is signed in to in J3 Bots' browser, followed while
-   * Settings shows its Browser page; null until they load, and meanwhile.
+   * Settings is open, whose search offers them where the server has them;
+   * null until they load, and meanwhile.
    */
   readonly browserSignIns: SignInsState | null;
   /** A connection to the server is open now. Pairing another device needs one. */
@@ -550,7 +551,7 @@ export interface ShellIntents extends Omit<TimelineIntents, "botApps" | "openBot
   /** Says that a change made in Settings was not saved, once the page it was made on is gone. */
   readonly settingNotSaved: () => void;
   readonly setSettingsOpen: (open: boolean) => void;
-  readonly showSettingsPlace: (place: SettingsPlace | null) => void;
+  readonly showSettingsPlace: (place: SettingsAsked | null) => void;
   /** Opens the connectors screen, closing Settings if it is open. */
   readonly openConnectors: (opening: ConnectorsPlace) => void;
   /** The connectors' requests and sign-ins, for Settings → Connectors and skills. */
@@ -795,7 +796,7 @@ export interface DesktopLookingAt {
 }
 
 /** Bringing another browser's data into the desktop app's browser, and the app as the default. */
-export interface DesktopBrowserImportIntents {
+interface DesktopBrowserImportIntents {
   readonly bridge: DesktopBrowserImport;
   readonly defaultBrowser: DefaultBrowserHandle;
   /** Writes bookmarks brought in to the server; `null` while it keeps none. */

@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../../app/context";
 import type { DefaultBrowserHandle } from "../../browser/desktop/defaultBrowser";
-import { Section, SwitchRow } from "../SettingsSection";
+import { SettingSwitch } from "../settings/rows";
+import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
 import { SkeletonRows } from "../ui/skeleton";
 
@@ -16,15 +17,10 @@ export function DefaultBrowserSection({ handle }: { readonly handle: DefaultBrow
   const [asking, setAsking] = useState<"idle" | "pending" | "asked">("idle");
   const { refresh, state } = handle;
   useEffect(refresh, []);
-  if (state === null)
-    return (
-      <Section title={t("desktopBrowser.import.default.title")}>
-        <SkeletonRows count={1} />
-      </Section>
-    );
+  if (state === null) return <SkeletonRows count={2} />;
   const windows = state.how === "system-settings";
   return (
-    <Section title={t("desktopBrowser.import.default.title")}>
+    <Section>
       {state.isDefault === "yes" ? (
         <p className="text-sm">{t("desktopBrowser.import.default.is")}</p>
       ) : (
@@ -57,11 +53,9 @@ export function DefaultBrowserSection({ handle }: { readonly handle: DefaultBrow
           )}
         </div>
       )}
-      <SwitchRow
-        label={t("desktopBrowser.import.links")}
-        hint={t("desktopBrowser.import.links.hint")}
+      <SettingSwitch
+        setting="conversationLinks"
         checked={state.openLinks}
-        readOnly={false}
         onChange={(on) => void handle.setOpenLinks(on)}
       />
     </Section>

@@ -18,7 +18,8 @@ import type {
   ThemeId,
 } from "@j3-bots/contracts";
 import { type BotDetailsPlace, rosterKeyText } from "@j3-bots/client-runtime/presentation";
-import { type SettingsPage, settingsPageWords } from "@j3-bots/client-runtime/settings";
+import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { AndroidSettingId } from "@j3-bots/client-runtime/settings/android";
 import {
   CommonActions,
   DarkTheme,
@@ -58,6 +59,7 @@ import { TelegramScreen } from "./screens/Telegram.tsx";
 import { RoomFormScreen } from "./screens/RoomForm.tsx";
 import { RoutineRunsScreen } from "./screens/RoutineRuns.tsx";
 import { SettingsScreen } from "./settings/Settings.tsx";
+import { type ListedSetting, SettingListScreen } from "./settings/SettingList.tsx";
 import { SettingsPageScreen } from "./settings/SettingsPage.tsx";
 import { ThemeFormScreen } from "./settings/Themes.tsx";
 import { UsageDataSentScreen } from "./settings/UsageData.tsx";
@@ -166,17 +168,20 @@ export type Screens = {
   roomForm: { readonly form: RoomFormFor };
   newBot: undefined;
   settings: undefined;
-  settingsPage: { readonly page: SettingsPage };
+  /** One page of Settings, or what opens under it; with `setting`, that one is brought into view. */
+  settingsPage: SettingsPagePlace & { readonly setting?: AndroidSettingId };
+  /** The options of a setting that has too many for its page. */
+  settingList: { readonly setting: ListedSetting };
   /** A new theme from two colors with `themeId` null; otherwise the one whose colors change. */
   themeForm: { readonly themeId: ThemeId | null };
   whatsNew: undefined;
   usageDataSent: undefined;
   backstage: undefined;
-  secrets: undefined;
+  secrets: AtSetting;
   secret: { readonly id: SecretId };
   /** A new secret with `id` null; otherwise the one to change. */
   secretForm: { readonly id: SecretId | null };
-  connectors: undefined;
+  connectors: AtSetting;
   connector: {
     readonly connectorId: ConnectorId;
     /** Start its sign-in as the screen opens, as a card's Sign in asks. */
@@ -190,6 +195,9 @@ export type Screens = {
   app: { readonly appId: BotAppId; readonly versions?: true | undefined };
 };
 
+/** A screen that Settings' search opens at `setting`, brought into view, and anything else as it is. */
+type AtSetting = { readonly setting?: AndroidSettingId | undefined } | undefined;
+
 /**
  * What the room form is open for: a new room, with `members` picked already
  * when a teammate conversation starts one with its two bots, or one the
@@ -199,6 +207,9 @@ export type Screens = {
 type RoomFormFor =
   | { readonly _tag: "create"; readonly members?: ReadonlyArray<BotId> }
   | { readonly _tag: "edit" | "unarchive"; readonly roomId: RoomId };
+
+/** What `settingsPage` shows: every place of Settings but the two that have screens of their own (`useOpenPlace`). */
+export type SettingsPagePlace = Exclude<SettingsPlace, { readonly page: "connectors" | "secrets" }>;
 
 export type Navigation = NativeStackNavigationProp<Screens>;
 
@@ -369,8 +380,7 @@ function screenLayout({
 
 /** What a paired device shows, of `server`. */
 export function Main({ server }: { readonly server: URL }) {
-  const i18n = useI18n();
-  const { t } = i18n;
+  const { t } = useI18n();
   const theme = useNavigationTheme();
   const navigation = useNavigationContainerRef<Screens>();
   const [ready, setReady] = useState(false);
@@ -440,13 +450,9 @@ export function Main({ server }: { readonly server: URL }) {
                   component={SettingsScreen}
                   options={{ ...sheet, title: t("settings.title") }}
                 />
-                <Stack.Screen
-                  name="settingsPage"
-                  component={SettingsPageScreen}
-                  options={({ route }) => ({
-                    title: settingsPageWords(route.params.page, i18n).title,
-                  })}
-                />
+                {/* A page of Settings, or what opens under one, and a list each set their own titles. */}
+                <Stack.Screen name="settingsPage" component={SettingsPageScreen} />
+                <Stack.Screen name="settingList" component={SettingListScreen} />
                 <Stack.Screen
                   name="whatsNew"
                   component={WhatsNewScreen}

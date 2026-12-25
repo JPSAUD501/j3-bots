@@ -32,7 +32,7 @@ import {
   unquotedAt,
   withoutMarks,
 } from "@j3-bots/client-runtime/presentation";
-import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { SettingsAsked } from "../components/settings/place";
 import {
   type AppTarget,
   type Attachment,
@@ -117,7 +117,7 @@ interface State extends Omit<SampleTeam, "bots" | "room" | "attachments"> {
   readonly repliesAside: Readonly<Record<string, EntryId>>;
   readonly settingsSaves: SettingsSaves;
   readonly settingsOpen: boolean;
-  readonly settingsPlace: SettingsPlace | null;
+  readonly settingsPlace: SettingsAsked | null;
   readonly connectors: ReadonlyArray<Connector>;
   readonly skills: ReadonlyArray<Skill>;
   /** The connectors screen, and what opened it; null while it is closed. */

@@ -3,11 +3,12 @@ import { activityTime } from "@j3-bots/client-runtime/wording";
 import type { KeyWith } from "@j3-bots/i18n";
 import * as DateTime from "effect/DateTime";
 import { Platform, View } from "react-native";
-import { Problem, Quiet, Section, SwitchRow } from "../components/form.tsx";
+import { Problem, Quiet, Section } from "../components/form.tsx";
 import { type PhoneLink, usePhoneLink } from "../platform/phoneLink.ts";
 import { PhoneAbilitiesSection } from "./PhoneAbilities.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { Button } from "../ui.tsx";
+import { SettingSwitch } from "./rows.tsx";
 
 /**
  * The extra step a maker's own battery saver asks for, which Android's
@@ -45,9 +46,8 @@ function PhoneLinkForm({ link }: { readonly link: PhoneLink }) {
   return (
     <>
       <Section>
-        <SwitchRow
-          label={t("phone.link.switch")}
-          hint={t("phone.link.switch.hint")}
+        <SettingSwitch
+          setting="stayConnected"
           value={status.on}
           onChange={(on) => (on ? link.turnOn() : link.turnOff())}
         />

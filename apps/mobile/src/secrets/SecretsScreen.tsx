@@ -4,14 +4,14 @@ import type { Secret } from "@j3-bots/contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { ChevronRight, KeyRound } from "lucide-react-native";
 import { useLayoutEffect } from "react";
-import { ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
 import { Problem, Quiet, Section, SkeletonRows } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Screens } from "../navigation.tsx";
 import { PressScale } from "../press.tsx";
 import { useBots, usePresentation } from "../presentation.tsx";
+import { SettingAnchor, SettingsScroll } from "../settings/found.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import {
@@ -28,9 +28,8 @@ type Props = NativeStackScreenProps<Screens, "secrets">;
  * The operator's secrets, each opening its own screen, and Add a secret.
  * While they cannot be used, it says why.
  */
-export function SecretsScreen({ navigation }: Props) {
+export function SecretsScreen({ navigation, route }: Props) {
   const { t, plural } = useI18n();
-  const insets = useSafeAreaInsets();
   const secrets = useJ3Client().secrets;
   const view = useReadable(secrets.view);
   const failureText = useSecretsFailureText();
@@ -40,44 +39,44 @@ export function SecretsScreen({ navigation }: Props) {
   }, [navigation, title]);
   const ready = readySecrets(view);
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-    >
+    <SettingsScroll setting={route.params?.setting}>
       <Section>
         <Quiet>{t("secrets.intro")}</Quiet>
         <SecretsGate view={view} />
       </Section>
       {ready !== null && (
-        <Section
-          title={ready.secrets === null ? undefined : plural("secrets.count", ready.secrets.length)}
-        >
-          {ready.listFailure !== null ? (
-            <Problem>{failureText(ready.listFailure)}</Problem>
-          ) : ready.secrets === null ? (
-            <SkeletonRows />
-          ) : ready.secrets.length === 0 ? (
-            <Quiet>{t("secrets.empty")}</Quiet>
-          ) : (
-            ready.secrets.map((secret) => (
-              <SecretRow
-                key={secret.id}
-                secret={secret}
-                onOpen={() => navigation.navigate("secret", { id: secret.id })}
+        <SettingAnchor setting="secrets" section>
+          <Section
+            title={
+              ready.secrets === null ? undefined : plural("secrets.count", ready.secrets.length)
+            }
+          >
+            {ready.listFailure !== null ? (
+              <Problem>{failureText(ready.listFailure)}</Problem>
+            ) : ready.secrets === null ? (
+              <SkeletonRows />
+            ) : ready.secrets.length === 0 ? (
+              <Quiet>{t("secrets.empty")}</Quiet>
+            ) : (
+              ready.secrets.map((secret) => (
+                <SecretRow
+                  key={secret.id}
+                  secret={secret}
+                  onOpen={() => navigation.navigate("secret", { id: secret.id })}
+                />
+              ))
+            )}
+            <View className="flex-row">
+              <Button
+                variant="secondary"
+                label={t("secrets.add")}
+                onPress={() => navigation.navigate("secretForm", { id: null })}
               />
-            ))
-          )}
-          <View className="flex-row">
-            <Button
-              variant="secondary"
-              label={t("secrets.add")}
-              onPress={() => navigation.navigate("secretForm", { id: null })}
-            />
-          </View>
-        </Section>
+            </View>
+          </Section>
+        </SettingAnchor>
       )}
-    </ScrollView>
+    </SettingsScroll>
   );
 }
 

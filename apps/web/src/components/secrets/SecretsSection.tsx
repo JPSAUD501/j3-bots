@@ -23,6 +23,7 @@ import * as Redacted from "effect/Redacted";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBots, useI18n, usePresentation } from "../../app/context";
 import { cn } from "../../lib/cn";
+import { SettingAnchor } from "../settings/found";
 import { placeKey } from "../settings/place";
 import { Section } from "../SettingsSection";
 import { Button } from "../ui/button";
@@ -213,7 +214,7 @@ function SecretList({
   const accessText = useAccessText();
   const lastUsedText = useLastUsedText();
   return (
-    <>
+    <SettingAnchor setting="secrets" className="flex flex-col gap-3">
       {list.length === 0 ? (
         <EmptyLine>{t("secrets.empty")}</EmptyLine>
       ) : (
@@ -252,7 +253,7 @@ function SecretList({
           {t("secrets.add")}
         </Button>
       </div>
-    </>
+    </SettingAnchor>
   );
 }
 

@@ -33,18 +33,16 @@ import {
   FileInput,
   Pencil,
   Plus,
-  Search,
   SearchX,
   Trash2,
   Users,
-  X,
 } from "lucide-react-native";
 import { type ComponentRef, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { FlatList, type FlatListProps, useWindowDimensions, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { Part } from "../Broke.tsx";
 import { rosterDrawn } from "../reports/telling.ts";
-import { displaySpacing, Text, TextInput } from "../text.tsx";
+import { displaySpacing, Text } from "../text.tsx";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AvatarHold, AvatarRow, BotAvatar, rowsOnScreen } from "../components/avatar/BotAvatar.tsx";
 import { Connecting, ConnectionLine } from "../components/ConnectionLine.tsx";
@@ -73,6 +71,7 @@ import { MessageHits } from "../components/MessageHits.tsx";
 import { PairRow } from "../components/PairRow.tsx";
 import { RosterRow } from "../components/RosterRow.tsx";
 import { useTitleLines } from "../components/titleLines.tsx";
+import { SearchField } from "../components/SearchField.tsx";
 import { BetweenHeader, SectionEmpty, SectionHeader } from "../components/SectionHeader.tsx";
 import { SettingsEntry } from "../components/SettingsEntry.tsx";
 import { BrowserButton } from "../browser/BrowserButton.tsx";
@@ -92,7 +91,6 @@ import {
 import { pickTemplate } from "../template/opened.ts";
 import { useBots } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
-import { useColor } from "../theme.ts";
 import { useAppLinks } from "../appLinks.ts";
 import { Button } from "../ui.tsx";
 import { useTextLines } from "../lines.tsx";
@@ -247,7 +245,6 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
   const bots = useBots();
   const windowWidth = useWindowDimensions().width;
   const openConversation = useOpenConversation();
-  const placeholder = useColor("accent-muted-foreground");
   const [query, setQuery] = useState("");
   // New's menu opens under its button, measured as it opens.
   const newButton = useRef<ComponentRef<typeof View>>(null);
@@ -490,30 +487,8 @@ function RosterList({ selected }: { readonly selected: RosterItemKey | null }) {
         label={t("roster.new")}
         entries={newEntries}
       />
-      <View className="mx-2 mt-2 mb-3 min-h-11 flex-row items-center gap-2 rounded-md bg-muted px-3">
-        <Icon icon={Search} color="accent-muted-foreground" />
-        <TextInput
-          accessibilityLabel={t("roster.search")}
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t("roster.search")}
-          placeholderTextColor={placeholder}
-          autoCorrect={false}
-          returnKeyType="search"
-          className="min-h-11 flex-1 text-base text-foreground"
-        />
-        {searching && (
-          <PressScale
-            depth="round"
-            accessibilityRole="button"
-            accessibilityLabel={t("roster.search.clear")}
-            onPress={() => setQuery("")}
-            hitSlop={8}
-            className="size-7 items-center justify-center rounded-pill"
-          >
-            <Icon icon={X} color="accent-muted-foreground" />
-          </PressScale>
-        )}
+      <View className="mt-2 mb-3">
+        <SearchField label={t("roster.search")} value={query} onChange={setQuery} />
       </View>
       <ConnectionLine loaded />
       <UpdateNotice />

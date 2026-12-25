@@ -3,26 +3,29 @@ import { usageDataSwitch } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client, useReadable, useSettings } from "@j3-bots/client-runtime/react";
 import { Quiet, Section } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
-import { PhoneUpdatePanel, ServerUpdatePanel } from "../update/UpdatePanels.tsx";
+import { ChannelRow, PhoneUpdatePanel, ServerUpdatePanel } from "../update/UpdatePanels.tsx";
 import { WhatsNewSection } from "../update/WhatsNew.tsx";
 import { DiagnosticsRow } from "./Diagnostics.tsx";
+import { SettingAnchor } from "./found.tsx";
+import { SettingSection } from "./rows.tsx";
 import { UsageDataRow } from "./UsageData.tsx";
 
 /**
  * The versions the server and this app run, and their updates: the server's,
- * which this phone starts and follows, then the app's own, each with its
- * channel. Then privacy, as far as the server offers it, and What's new last.
+ * which this phone starts and follows, then the app's own, and the way to the
+ * channel both follow. Then privacy, as far as the server offers it, and
+ * What's new last.
  */
 export function AboutSection({ connected }: { readonly connected: boolean }) {
-  const { t } = useI18n();
   return (
     <>
-      <Section title={t("about.server")}>
+      <SettingSection setting="serverVersion">
         <ServerUpdatePanel place="settings" />
-      </Section>
-      <Section title={t("about.thisApp")}>
+      </SettingSection>
+      <SettingSection setting="appVersion">
         <PhoneUpdatePanel place="settings" />
-      </Section>
+      </SettingSection>
+      <ChannelRow />
       <PrivacySection connected={connected} />
       <WhatsNewSection />
     </>
@@ -46,7 +49,11 @@ function PrivacySection({ connected }: { readonly connected: boolean }) {
     <Section title={t("about.privacy")}>
       {usageData !== null && <UsageDataRow view={usageData} connected={connected} />}
       {usageData !== null && !connected && <Quiet>{t("settings.save.offline")}</Quiet>}
-      {diagnostics && <DiagnosticsRow />}
+      {diagnostics && (
+        <SettingAnchor setting="diagnostics">
+          <DiagnosticsRow />
+        </SettingAnchor>
+      )}
     </Section>
   );
 }

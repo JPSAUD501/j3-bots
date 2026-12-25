@@ -118,7 +118,11 @@ export const sharedSettings = {
 
   secrets: { place: secrets, label: "secrets.yours", offered: always },
 
-  siteData: { place: browser, label: "settings.siteSignIns.sites", offered: always },
+  siteData: {
+    place: browser,
+    label: "settings.siteSignIns.sites",
+    offered: (context) => context.siteList,
+  },
   clearSiteData: { place: browser, label: "settings.siteSignIns.signOut", offered: always },
 
   pairedDevices: {

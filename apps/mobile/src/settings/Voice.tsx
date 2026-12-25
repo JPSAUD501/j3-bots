@@ -21,30 +21,20 @@ import {
   CLOUD_PROVIDER_NAMES,
   type CloudVoiceModel,
   CloudVoiceProvider,
-  DICTATION_LANGUAGES,
   MAX_VOICE_WORD_LENGTH,
   MAX_VOICE_WORDS,
-  VoiceLanguage,
   type VoiceSettings,
   type VoiceSettingsChange,
 } from "@j3-bots/contracts";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import { getLocales } from "expo-localization";
+import { useNavigation } from "@react-navigation/native";
 import { ExternalLink, Info, X } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { Icon } from "../components/Icon.tsx";
-import {
-  ChoiceRow,
-  Problem,
-  Quiet,
-  Section,
-  SkeletonRows,
-  SwitchRow,
-  TextField,
-} from "../components/form.tsx";
+import { Problem, Quiet, Section, SkeletonRows, TextField } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
+import type { Navigation } from "../navigation.tsx";
 import { askMicrophone, usePhoneRecognizer } from "../platform/dictation.ts";
 import { voiceCapture } from "../platform/voiceCapture.ts";
 import { PressScale } from "../press.tsx";
@@ -52,6 +42,16 @@ import { SecretField } from "../secrets/SecretsForms.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
 import { useCloudKeys } from "../voiceStatus.ts";
+import { SettingAnchor } from "./found.tsx";
+import {
+  Choice,
+  OpenRow,
+  PlaceRow,
+  SettingChoice,
+  SettingSection,
+  SettingSwitch,
+} from "./rows.tsx";
+import { useChangeSetting } from "./save.ts";
 
 const PROVIDERS = CloudVoiceProvider.literals;
 
@@ -92,18 +92,20 @@ function ThisPhoneOnly() {
   const { t } = useI18n();
   return (
     <Section>
-      <Text className="text-base text-foreground">{t("voice.place.device")}</Text>
-      <Quiet>{t("voice.place.device.description")}</Quiet>
+      <SettingAnchor setting="phoneDictation">
+        <Text className="text-base text-foreground">{t("voice.place.device")}</Text>
+        <Quiet>{t("voice.place.device.description")}</Quiet>
+      </SettingAnchor>
     </Section>
   );
 }
 
 /**
- * One page, as on a computer: what dictation still needs, while it needs it;
- * the dictation service and its key, a test, the language, and where this
- * phone dictates; under More, the words to always spell right and the
- * filler words. Each choice shows at once, as the notifications do; offline
- * the page takes no change. A key is saved in the server's Secrets and never shown back.
+ * What dictation still needs, while it needs it; the dictation service and
+ * its key, a test, the language, and where this phone dictates; then the way
+ * to the words and corrections. Each choice shows at once, as the
+ * notifications do; offline the page takes no change. A key is saved in the
+ * server's Secrets and never shown back.
  */
 function VoiceForm({
   voice,
@@ -114,17 +116,11 @@ function VoiceForm({
 }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const client = useJ3Client();
-  const save: SettingsSaves["voice"] = useReadable(client.settingsSaves.voice);
-  const failed = useSaveFailed(save);
-  const [more, setMore] = useState(false);
+  const navigation = useNavigation<Navigation>();
+  const { failed, change } = useVoiceSettings();
   const keys = useCloudKeys(true);
   const phone = usePhoneRecognizer(voice.language);
   const readOnly = !connected;
-  const change = (changes: VoiceSettingsChange) => {
-    if (readOnly) return;
-    void client.updateSettings({ section: "voice", changes });
-  };
   const provider = voice.provider ?? null;
   const path =
     phone === null
@@ -149,28 +145,23 @@ function VoiceForm({
           </View>
         </Section>
       )}
-      <Section title={t("voice.service")}>
-        <Quiet>{t("voice.service.description")}</Quiet>
-        <View accessibilityRole="radiogroup" className="gap-1">
-          {PROVIDERS.map((option) => (
-            <ChoiceRow
-              key={option}
-              kind="one"
-              label={CLOUD_PROVIDER_NAMES[option]}
-              selected={provider === option}
-              unavailable={readOnly}
-              onPress={() => change({ provider: option })}
-            />
-          ))}
-          <ChoiceRow
-            kind="one"
-            label={t("voice.service.none")}
-            description={t("voice.service.none.description")}
-            selected={provider === null}
-            unavailable={readOnly}
-            onPress={() => change({ provider: null })}
-          />
-        </View>
+      <Section>
+        {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
+        <SettingChoice
+          setting="voiceService"
+          value={provider}
+          options={[
+            ...PROVIDERS.map((value) => ({ value, label: CLOUD_PROVIDER_NAMES[value] })),
+            {
+              value: null,
+              label: t("voice.service.none"),
+              description: t("voice.service.none.description"),
+            },
+          ]}
+          readOnly={readOnly}
+          failed={failed("provider")}
+          onChange={(picked) => change({ provider: picked })}
+        />
       </Section>
       {provider !== null && (
         // One per provider: a key typed for one is never saved for another.
@@ -184,115 +175,103 @@ function VoiceForm({
         <OpenRouterModel
           chosen={voice.openRouterModel}
           readOnly={readOnly}
+          failed={failed("openRouterModel")}
           onChoose={(openRouterModel) => change({ openRouterModel })}
         />
       )}
       {ready && voiceCapture !== null && <VoiceTest key={provider} connected={connected} />}
-      <Languages
-        chosen={voice.language}
-        readOnly={readOnly}
-        onChoose={(language) => change({ language })}
-      />
-      <Section title={t("voice.phone")}>
-        <View accessibilityRole="radiogroup" className="gap-1">
-          {PHONE_CHOICES.map((option) => (
-            <ChoiceRow
-              key={option}
-              kind="one"
-              label={t(`voice.place.${option}`)}
-              description={t(`voice.place.${option}.description`)}
-              selected={choice === option}
-              unavailable={readOnly || (option === "service" && provider === null)}
-              onPress={() => {
-                if (option !== "service") change({ place: option });
-                else if (provider !== null) change({ place: provider });
-              }}
-            />
-          ))}
-        </View>
-      </Section>
       <Section>
-        <View className="items-start">
-          <Button label={t("voice.more")} expanded={more} onPress={() => setMore(!more)} />
-        </View>
-      </Section>
-      {more && (
-        <>
-          <Words words={voice.words} readOnly={readOnly} onChange={(words) => change({ words })} />
-          <Section>
-            <SwitchRow
-              label={t("voice.removeFillers")}
-              hint={t("voice.removeFillers.description")}
-              value={voice.removeFillers}
-              readOnly={readOnly}
-              onChange={(removeFillers) => change({ removeFillers })}
+        <View className="gap-4">
+          <SettingAnchor setting="voiceLanguage">
+            <OpenRow
+              label={t("voice.language")}
+              value={
+                voice.language === "auto"
+                  ? t("voice.language.auto")
+                  : languageName(voice.language, i18n)
+              }
+              disabled={readOnly}
+              onPress={() => navigation.push("settingList", { setting: "voiceLanguage" })}
             />
-          </Section>
-        </>
-      )}
-      <Section>
-        <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-        {!connected && <Quiet>{t("settings.save.offline")}</Quiet>}
+            <Problem>{failed("language") ? t("settings.saveFailed") : null}</Problem>
+          </SettingAnchor>
+          <SettingChoice
+            setting="voiceOnPhone"
+            value={choice}
+            options={PHONE_CHOICES.map((value) => ({
+              value,
+              label: t(`voice.place.${value}`),
+              description: t(`voice.place.${value}.description`),
+              unavailable: value === "service" && provider === null,
+            }))}
+            readOnly={readOnly}
+            failed={failed("place")}
+            onChange={(picked) => {
+              if (picked !== "service") change({ place: picked });
+              else if (provider !== null) change({ place: provider });
+            }}
+          />
+          <PlaceRow
+            to={{ page: "voice", sub: { _tag: "words" } }}
+            label={t("settings.sub.words")}
+          />
+        </View>
       </Section>
     </>
   );
 }
 
-/**
- * The language dictation listens for: Automatic, the phone's own and the one
- * chosen first, then, on request, every other the services take, each named
- * in the reader's language.
- */
-function Languages({
-  chosen,
-  readOnly,
-  onChoose,
-}: {
-  readonly chosen: VoiceLanguage;
-  readonly readOnly: boolean;
-  readonly onChoose: (language: VoiceLanguage) => void;
-}) {
-  const i18n = useI18n();
-  const [all, setAll] = useState(false);
-  const own = getLocales()[0]?.languageCode ?? null;
-  const first = [
-    ...new Set([...(own === null ? [] : [own]), ...(chosen === "auto" ? [] : [chosen])]),
-  ].filter(isLanguage);
-  const rest = DICTATION_LANGUAGES.filter((code) => !first.includes(code));
-  const named = (codes: ReadonlyArray<string>) =>
-    codes
-      .map((code) => ({ code, name: languageName(code, i18n) }))
-      .sort((a, b) => a.name.localeCompare(b.name, i18n.locale));
-  const options = [
-    { code: "auto", name: i18n.t("voice.language.auto") },
-    ...named(first),
-    ...(all ? named(rest) : []),
-  ];
-  return (
-    <Section title={i18n.t("voice.language")}>
-      <View accessibilityRole="radiogroup" className="gap-1">
-        {options.map(({ code, name }) => (
-          <ChoiceRow
-            key={code}
-            kind="one"
-            label={name}
-            selected={chosen === code}
-            unavailable={readOnly}
-            onPress={() => onChoose(code)}
-          />
-        ))}
-      </View>
-      {!all && (
-        <View className="items-start">
-          <Button label={i18n.t("voice.language.more")} onPress={() => setAll(true)} />
-        </View>
-      )}
-    </Section>
-  );
+/** Changes dictation's settings, and says which of them were not saved. */
+function useVoiceSettings() {
+  const client = useJ3Client();
+  const save: SettingsSaves["voice"] = useReadable(client.settingsSaves.voice);
+  const saveFailed = useSaveFailed(save);
+  const send = useChangeSetting();
+  return {
+    failed: (field: keyof VoiceSettingsChange): boolean =>
+      saveFailed && save._tag === "failed" && field in save.changes,
+    change: (changes: VoiceSettingsChange) => send({ section: "voice", changes }),
+  };
 }
 
-/** A language code a setting can hold, as the phone's own may not be one the providers list. */
-const isLanguage = Schema.is(VoiceLanguage);
+/** Settings → Voice → Words and corrections: the words to always spell right, and leaving out "um" and "uh". */
+export function VoiceWordsSection({ connected }: { readonly connected: boolean }) {
+  const { t } = useI18n();
+  const settings = useSettings();
+  const { failed, change } = useVoiceSettings();
+  const voice = settings._tag === "ready" ? settings.value.voice : null;
+  if (voice === null) {
+    return (
+      <Section>
+        <SkeletonRows />
+      </Section>
+    );
+  }
+  return (
+    <>
+      {!connected && (
+        <Section>
+          <Quiet>{t("settings.save.offline")}</Quiet>
+        </Section>
+      )}
+      <Words
+        words={voice.words}
+        readOnly={!connected}
+        failed={failed("words")}
+        onChange={(words) => change({ words })}
+      />
+      <Section>
+        <SettingSwitch
+          setting="voiceFillers"
+          value={voice.removeFillers}
+          readOnly={!connected}
+          failed={failed("removeFillers")}
+          onChange={(removeFillers) => change({ removeFillers })}
+        />
+      </Section>
+    </>
+  );
+}
 
 /** How the test went: listening, being written down, and what it heard or why not. */
 type TestRun =
@@ -430,10 +409,12 @@ function VoiceTest({ connected }: { readonly connected: boolean }) {
 function Words({
   words,
   readOnly,
+  failed,
   onChange,
 }: {
   readonly words: ReadonlyArray<string>;
   readonly readOnly: boolean;
+  readonly failed: boolean;
   readonly onChange: (words: ReadonlyArray<string>) => void;
 }) {
   const { t } = useI18n();
@@ -451,7 +432,7 @@ function Words({
     setTyped("");
   };
   return (
-    <Section title={t("voice.words")}>
+    <SettingSection setting="voiceWords">
       <Quiet>{t("voice.words.description")}</Quiet>
       {words.length > 0 && (
         <View className="flex-row flex-wrap gap-2">
@@ -483,12 +464,14 @@ function Words({
               readOnly={readOnly}
               autoCapitalize="none"
               onChange={setTyped}
+              onSubmit={add}
             />
           </View>
           <Button label={t("voice.words.add")} disabled={!addable} onPress={add} />
         </View>
       )}
-    </Section>
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
+    </SettingSection>
   );
 }
 
@@ -606,17 +589,19 @@ function CloudKey({
 function OpenRouterModel({
   chosen,
   readOnly,
+  failed,
   onChoose,
 }: {
   readonly chosen: CloudVoiceModel["id"] | null;
   readonly readOnly: boolean;
+  readonly failed: boolean;
   readonly onChoose: (model: CloudVoiceModel["id"]) => void;
 }) {
   const { t } = useI18n();
   const client = useJ3Client();
   const models = useListed<CloudVoiceModel>(() => client.voice.cloudModels());
   return (
-    <Section title={t("voice.cloud.model")}>
+    <Section>
       {chosen === null && <Quiet>{t("voice.cloud.model.pick")}</Quiet>}
       {models._tag === "loading" && <SkeletonRows count={3} />}
       {models._tag === "failed" && <Quiet>{t("voice.cloud.model.failed")}</Quiet>}
@@ -624,19 +609,15 @@ function OpenRouterModel({
         <Quiet>{t("voice.cloud.model.none")}</Quiet>
       )}
       {models._tag === "ready" && models.items.length > 0 && (
-        <View accessibilityRole="radiogroup" className="gap-1">
-          {models.items.map((model) => (
-            <ChoiceRow
-              key={model.id}
-              kind="one"
-              label={model.name}
-              selected={chosen === model.id}
-              unavailable={readOnly}
-              onPress={() => onChoose(model.id)}
-            />
-          ))}
-        </View>
+        <Choice
+          label={t("voice.cloud.model")}
+          value={chosen ?? undefined}
+          options={models.items.map(({ id, name }) => ({ value: id, label: name }))}
+          readOnly={readOnly}
+          onChange={onChoose}
+        />
       )}
+      <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
     </Section>
   );
 }

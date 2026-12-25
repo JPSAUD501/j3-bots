@@ -937,7 +937,6 @@ export const en = {
   "desktopBrowser.search.problem.keyword": "Type a shortcut without spaces.",
   "desktopBrowser.search.problem.keywordTaken": "Another search engine already uses this shortcut.",
   "desktopBrowser.search.problem.url": "Type a web address with %s where the search goes.",
-  "desktopBrowser.search.setting": "Search engine",
   "desktopBrowser.search.setting.label": "Search engine used in the address bar",
   "desktopBrowser.search.manage": "Manage search engines and site search",
   "desktopBrowser.search.suggest": "Autocomplete searches and URLs",
@@ -1227,7 +1226,6 @@ export const en = {
   "desktopBrowser.nameWindow.title": "Name this window",
   "desktopBrowser.nameWindow.cancel": "Cancel",
   "desktopBrowser.nameWindow.save": "Save",
-  "desktopBrowser.startup": "On startup",
   "desktopBrowser.startup.continue": "Continue where you left off",
   "desktopBrowser.startup.newTab": "Open the New Tab page",
   "desktopBrowser.startup.pages": "Open a specific page or set of pages",
@@ -1240,7 +1238,6 @@ export const en = {
   "desktopBrowser.inPage.spelling.hint":
     "Marks misspelled words as you type in a page. It follows the app’s language until you pick others.",
   "desktopBrowser.inPage.spelling.languages": "Languages to check",
-  "desktopBrowser.connections": "Security",
   "desktopBrowser.connections.secureDns": "Use secure DNS",
   "desktopBrowser.connections.secureDns.hint":
     "Looks up the sites you visit over an encrypted connection. It applies to the whole app.",
@@ -1655,7 +1652,6 @@ export const en = {
   // Site icons and the viewers' screens: desktopBrowser.icons.*
 
   // Bringing in another browser's data, and the default browser: desktopBrowser.import.*
-  "desktopBrowser.import.default.title": "Default browser",
   "desktopBrowser.import.default.is":
     "J3 Bots is your default browser. Links you open in other apps open here, in a new tab your bots can see, as they see every tab but those of private windows.",
   "desktopBrowser.import.default.isNot":
@@ -1705,9 +1701,8 @@ export const en = {
   "desktopBrowser.chromeLink.keep": "Stay signed in",
   "desktopBrowser.chromeLink.signOut": "Sign out of them",
   "desktopBrowser.chromeLink.signOutFailed": "Some of them couldn’t be signed out of. Try again.",
-  "desktopBrowser.import.title": "Bring in from another browser",
   "desktopBrowser.import.intro":
-    "Bring the bookmarks, history and sign-ins of another browser on this computer into J3 Bots’ browser. J3 Bots reads that browser’s files only when you do this.",
+    "J3 Bots reads the other browser’s files only when you bring something in.",
   "desktopBrowser.import.none": "No other browser found on this computer.",
   "desktopBrowser.import.from": "Bring in from",
   "desktopBrowser.import.unreadable":
@@ -2758,6 +2753,13 @@ export const en = {
   "settings.back": "All settings",
   "settings.back.page": "Back to {page}",
   "settings.sections": "Settings sections",
+  "settings.search": "Search settings",
+  "settings.search.results": "Search results",
+  "settings.search.count.one": "{count} result",
+  "settings.search.count.other": "{count} results",
+  "settings.search.none": "No setting matches “{query}”.",
+  "settings.search.within": "{page} › {sub}",
+  "settings.list.none": "Nothing matches “{query}”.",
   "settings.page.general": PAGE.general,
   "settings.page.general.description": "What your bots call you, your time zone and your language.",
   "settings.page.appearance": PAGE.appearance,
@@ -2806,6 +2808,37 @@ export const en = {
   "settings.sub.checkup": "Password Checkup",
   "settings.sub.checkup.description":
     "Which of your saved passwords were leaked, are used twice or are easy to guess.",
+  "settings.sub.defaultBrowser": "Default browser",
+  "settings.sub.defaultBrowser.description":
+    "Which browser opens the links you follow, in your conversations and in other apps.",
+  "settings.sub.import": "Bring in from another browser",
+  "settings.sub.import.description":
+    "Bring in the bookmarks, history and sign-ins of another browser on this computer.",
+  "settings.sub.privacy": "Privacy and security",
+  "settings.sub.privacy.description":
+    "What sites may use, the data they keep, and how the browser connects to them.",
+  "settings.sub.searchEngine": "Search engine",
+  "settings.sub.searchEngine.description": "What the address bar searches with.",
+  "settings.sub.startup": "On startup",
+  "settings.sub.startup.description": "What the browser opens with, and its Home button.",
+  "settings.sub.languages": "Languages",
+  "settings.sub.languages.description": "Which languages the browser checks your spelling in.",
+  "settings.sub.downloads": "Downloads",
+  "settings.sub.downloads.description": "Where the files you download are saved.",
+  "settings.sub.extensions": "Extensions",
+  "settings.sub.extensions.description": "What adds to the browser, such as an ad blocker.",
+  "settings.browser.description":
+    "What J3 Browser opens with, what it keeps, and what you add to it.",
+  "settings.browser.default.yes": "J3 Bots",
+  "settings.browser.default.no": "Another browser",
+  "settings.browser.sites.none": "No site keeps data",
+  "settings.browser.sites.one": "{count} site keeps data",
+  "settings.browser.sites.other": "{count} sites keep data",
+  "settings.browser.spelling.off": "Spelling isn’t checked",
+  "settings.browser.downloads.ask": "Asks where to save each file",
+  "settings.browser.extensions.none": "None on",
+  "settings.browser.extensions.one": "{count} on",
+  "settings.browser.extensions.other": "{count} on",
   "settings.sub.channel": "Update channel",
   "settings.sub.channel.description": "Which versions of J3 Bots the server and its apps get.",
   "accounts.yours": "Your accounts",
@@ -3222,7 +3255,7 @@ export const en = {
   "voice.test.heard": "Heard: “{text}”",
   "voice.test.nothing": "Nothing was heard. Speak a little louder and try again.",
   "voice.language": "Language",
-  "voice.language.more": "Other languages",
+  "voice.language.search": "Search languages",
   "voice.language.auto": "Automatic",
   "voice.phone": "On your phone",
   "voice.place.automatic": "The phone’s own, when it knows your language",
@@ -3231,7 +3264,6 @@ export const en = {
   "voice.place.device.description": "Your voice stays on the phone. Computers don’t dictate.",
   "voice.place.service": "Always the dictation service",
   "voice.place.service.description": "The same as on your computers.",
-  "voice.more": "More",
   "voice.words": "Words to always spell right",
   "voice.words.description": "Names and terms dictation should write exactly this way.",
   "voice.words.placeholder": "Add a word or a name",
@@ -3693,7 +3725,6 @@ export const en = {
   "accounts.on": "Turning it off stops what its bots are doing right now.",
   "accounts.name": "Name",
   "accounts.name.invalid": "Give it a short name.",
-  "accounts.advanced": "Advanced",
   "accounts.binaryPath": "Program",
   "accounts.binaryPath.placeholder": "The copy J3 Bots keeps up to date",
   "accounts.binaryPath.hint": "Leave empty to use the copy J3 Bots keeps up to date.",
@@ -3841,11 +3872,8 @@ export const en = {
   "settings.timeZone.hint": "Routines run on this clock, and bots tell time by it.",
   "settings.timeZone.named": "{zone}. Routines run on this clock, and bots tell time by it.",
   "settings.timeZone.useComputer": "Use this computer’s time zone ({zone})",
-  "settings.timeZone.usePhone": "Use this phone’s time zone ({zone})",
-  "settings.timeZone.invalid":
-    "J3 Bots doesn’t know that time zone. Write it as Region/City, such as Europe/Lisbon.",
-  "settings.save": "Save",
-  "settings.saved": "Saved",
+  "settings.timeZone.search": "Search time zones",
+  "settings.timeZone.phone": "This phone · {zone}",
   "settings.saveFailed": "Not saved. Try again.",
   "settings.changeFailed": "A change you made in Settings wasn’t saved. Make it again there.",
   "settings.save.offline": "Saving is available once this device is connected to J3 Bots again.",
@@ -4562,13 +4590,6 @@ export const en = {
   "oauthCallback.failed": "This connection didn't finish. Go back to J3 Bots and try again.",
   "signInReturn.title": "Back to J3 Bots",
   "signInReturn.body": "You can close this tab. J3 Bots finishes connecting in the app.",
-
-  "settings.connectors.none": "None yet. Ask a bot to add one.",
-  "settings.connectors.connected.one": "{count} connected",
-  "settings.connectors.connected.other": "{count} connected",
-  "settings.connectors.needsYou.one": "{count} needs you",
-  "settings.connectors.needsYou.other": "{count} need you",
-  "settings.connectors.open": "Manage connectors",
 
   // T3 Code's page in Settings: the person's own T3 Code, found and connected: settings.t3code.*
   "settings.t3code.notConnected": "Not connected",

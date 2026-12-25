@@ -14,27 +14,31 @@ import { type LanguageChoice, setLanguage, usePreferences } from "../preferences
 import { usePickAppearance } from "../themes/ThemeRuntime.tsx";
 import { useSay } from "../toast.tsx";
 import { Button } from "../ui.tsx";
+import { SettingAnchor } from "./found.tsx";
+import { SettingSection } from "./rows.tsx";
 import { ThemesSection } from "./Themes.tsx";
 
 /** The server this phone talks to, and leaving it for another. */
 export function ServerSection() {
+  const { t } = useI18n();
   const state = useReadable(session.state);
   if (state._tag !== "open") return null;
   return (
-    <Section>
-      <Text selectable face="mono" className="text-sm text-foreground">
-        {state.origin.origin}
-      </Text>
-      <View className="items-start">
-        <ChangeServer />
-      </View>
-    </Section>
+    <SettingAnchor setting="changeServer" section>
+      <Section title={t("about.server")}>
+        <Text selectable face="mono" className="text-sm text-foreground">
+          {state.origin.origin}
+        </Text>
+        <View className="items-start">
+          <ChangeServer />
+        </View>
+      </Section>
+    </SettingAnchor>
   );
 }
 
 /**
- * Light or dark and the theme, which every device of the person's shows
- * (decision 0149).
+ * Light or dark and the theme, which every device of the person's shows.
  */
 export function AppearanceSection() {
   const { t } = useI18n();
@@ -47,15 +51,17 @@ export function AppearanceSection() {
   ];
   return (
     <>
-      <Section title={t("settings.mode")}>
+      <SettingSection setting="mode">
         <Segmented
           label={t("settings.mode")}
           value={appearance}
           options={appearances}
           onChange={pickAppearance}
         />
-      </Section>
-      <ThemesSection />
+      </SettingSection>
+      <SettingAnchor setting="theme" section>
+        <ThemesSection />
+      </SettingAnchor>
     </>
   );
 }
@@ -70,7 +76,7 @@ export function LanguageSection() {
     ...LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] })),
   ];
   return (
-    <Section title={t("settings.language")}>
+    <SettingSection setting="language">
       <View accessibilityRole="radiogroup" className="gap-1">
         {languages.map(({ value, label }) => (
           <ChoiceRow
@@ -82,7 +88,7 @@ export function LanguageSection() {
           />
         ))}
       </View>
-    </Section>
+    </SettingSection>
   );
 }
 
@@ -90,12 +96,14 @@ export function LanguageSection() {
 export function SignOutSection() {
   const { t } = useI18n();
   return (
-    <Section apart title={t("settings.thisPhone")}>
-      <Quiet>{t("settings.signOut.hint")}</Quiet>
-      <View className="items-start">
-        <SignOut />
-      </View>
-    </Section>
+    <SettingAnchor setting="signOut" section>
+      <Section apart title={t("settings.thisPhone")}>
+        <Quiet>{t("settings.signOut.hint")}</Quiet>
+        <View className="items-start">
+          <SignOut />
+        </View>
+      </Section>
+    </SettingAnchor>
   );
 }
 

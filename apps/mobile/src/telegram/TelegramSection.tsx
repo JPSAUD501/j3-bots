@@ -67,7 +67,7 @@ function Place({ bot, place }: { readonly bot: Bot; readonly place: TelegramPlac
   const navigation = useNavigation<Navigation>();
   const openLink = useOpenLink();
   const name = bot.profile.name;
-  const toSettings = () => navigation.navigate("settingsPage", { page: "telegram" });
+  const toSettings = () => navigation.navigate("settingsPage", { page: "telegram", sub: null });
   switch (place._tag) {
     case "not-set-up":
       return (

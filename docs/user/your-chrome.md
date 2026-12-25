@@ -8,8 +8,8 @@ You need the J3 Bots desktop app on the same computer.
 
 ## Link your browser
 
-1. In the desktop app, open **Settings → Browser**. Under **Chrome, Edge and Brave**, press **Set up
-   J3 Link**.
+1. In the desktop app, open **Settings → Browser → Bring in from another browser**. Under **Chrome,
+   Edge and Brave**, press **Set up J3 Link**.
 2. In your browser, open the extensions page it names and turn on **Developer mode**.
 3. Press **Load unpacked** and choose the J3 Link folder that J3 Bots opened.
 4. Back in J3 Bots, press **Link**.

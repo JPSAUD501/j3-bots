@@ -2,11 +2,12 @@
 import { PHONE_ABILITIES, type PhoneAbility } from "@j3-bots/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, View } from "react-native";
-import { Problem, Section } from "../components/form.tsx";
+import { Problem } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { abilityAllowed, askAbility, openAndroidSettings } from "../platform/phoneLink.ts";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
+import { SettingSection } from "./rows.tsx";
 
 /** The abilities Android lets the app use now. */
 const readAllowed = async (): Promise<ReadonlySet<PhoneAbility>> => {
@@ -54,7 +55,7 @@ export function PhoneAbilitiesSection() {
   };
 
   return (
-    <Section title={t("phone.abilities.title")}>
+    <SettingSection setting="phoneAbilities">
       <Text className="text-xs text-muted-foreground">{t("phone.abilities.hint")}</Text>
       {PHONE_ABILITIES.map((ability) => (
         <View key={ability} className="min-h-11 flex-row items-center gap-3">
@@ -81,6 +82,6 @@ export function PhoneAbilitiesSection() {
       <View className="items-start">
         <Button label={t("phone.abilities.settings")} onPress={openAndroidSettings} />
       </View>
-    </Section>
+    </SettingSection>
   );
 }

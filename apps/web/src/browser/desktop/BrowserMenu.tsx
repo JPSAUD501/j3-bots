@@ -424,6 +424,12 @@ export function BrowserMenu({
               onClick: onSignIns,
             } satisfies MenuEntry,
           ]),
+      {
+        _tag: "item",
+        key: "settings",
+        label: t("settings.title"),
+        onClick: () => command({ _tag: "settings", at: "browser" }),
+      },
     ],
   ];
   const shown = groups.filter((group) => group.length > 0);

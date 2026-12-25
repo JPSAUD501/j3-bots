@@ -14,8 +14,9 @@ in nowhere.
 - Use a private window in the desktop app for what no bot should see. That includes a link that
   signs you in or resets a password.
 
-To sign out of a site everywhere, for you and every bot, open **Settings → Browser → Sites that keep
-data** and press **Clear data** beside it. **Clear data of all sites** does it for all of them.
+To sign out of a site everywhere, for you and every bot, open **Settings → Browser**, then, in the
+desktop app, **Privacy and security**, and press **Clear data** beside the site. **Clear data of all
+sites** does it for all of them.
 
 ## Watch, and take over
 
@@ -62,9 +63,9 @@ In the desktop app, **Settings → Browser** has:
 - **Bring in from another browser**: bookmarks, history and sign-ins from Chrome, Chromium, Edge,
   Brave or Firefox on that computer, and addresses and cards from all but Firefox. The sign-ins you
   bring in are your bots' too.
-- **Make J3 Bots the default**: links from other programs open here, in tabs your bots can see.
-  Change it back in the system's settings.
-- **Open links from conversations here**, off at first.
+- **Default browser**: make J3 Bots the default, and links from other programs open here, in tabs
+  your bots can see. Change it back in the system's settings. **Open links from conversations here**
+  is there too, off at first.
 
 When you bring things in from Chrome, Chromium, Edge or Brave:
 

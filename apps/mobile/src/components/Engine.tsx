@@ -3,18 +3,20 @@ import type { IntentResult } from "@j3-bots/client-runtime";
 import { type OwnHarness, providerDetail, providerFix } from "@j3-bots/client-runtime/presentation";
 import { useJ3Client } from "@j3-bots/client-runtime/react";
 import {
+  engineProblem,
   harnessOutcomeText,
   harnessTaskText,
   providerLine,
   type ProviderTone,
   providerVersionLine,
 } from "@j3-bots/client-runtime/wording";
-import type { ProviderStatus } from "@j3-bots/contracts";
+import type { EngineStatus, ProviderStatus } from "@j3-bots/contracts";
 import { useState } from "react";
 import { View } from "react-native";
 import { useI18n } from "../i18n.ts";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
+import { Quiet } from "./form.tsx";
 import { usePresentation } from "../presentation.tsx";
 
 const toneClass = {
@@ -23,6 +25,40 @@ const toneClass = {
   blocked: "text-blocked",
   muted: "text-muted-foreground",
 } as const satisfies Record<ProviderTone, string>;
+
+/** Why J3 Bots cannot run bots now and what to do, and whether that is only what the server last reported. */
+export function EngineStanding({
+  engine,
+  stale,
+}: {
+  readonly engine: EngineStatus;
+  readonly stale: boolean;
+}) {
+  const i18n = useI18n();
+  const problem = engineProblem(engine, i18n);
+  return (
+    <>
+      {stale && <Quiet>{i18n.t("settings.engine.lastKnown")}</Quiet>}
+      {problem !== null && (
+        <View className="gap-1">
+          {/* Starting, or downloading, is on its way rather than blocked. */}
+          <Text
+            className={`text-sm font-medium tabular-nums ${
+              stale
+                ? "text-muted-foreground"
+                : engine.state._tag === "starting"
+                  ? "text-foreground"
+                  : "text-blocked"
+            }`}
+          >
+            {problem.title}
+          </Text>
+          <Quiet>{problem.body}</Quiet>
+        </View>
+      )}
+    </>
+  );
+}
 
 /**
  * A provider that is neither AI account, as the scripted agent of a

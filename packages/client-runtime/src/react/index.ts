@@ -335,8 +335,9 @@ export {
   useAiConnect,
 } from "./aiConnect.ts";
 export { type BotEdit, type ProfileFieldProblem, useBotEdit } from "./botEdit.ts";
+export { useListedEngine } from "./listedEngine.ts";
 export { type MemoryEdit, type MemoryReading, useMemoryEdit } from "./memoryEdit.ts";
-export { type ProfileEdits, type ProfileForm, useProfileEdits, useProfileForm } from "./profile.ts";
+export { type NameField, useNameField } from "./profile.ts";
 export {
   type RoomForm,
   type RoomFormFailure,

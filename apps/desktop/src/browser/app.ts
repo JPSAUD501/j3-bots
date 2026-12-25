@@ -62,6 +62,7 @@ import {
   type DesktopClosedTab,
   type DesktopFormOffer,
   DesktopBrowserState,
+  type BrowserSettingsAt,
   type DesktopBrowserWindow,
   type FieldEdit,
   IPC_CHANNELS,
@@ -3925,7 +3926,7 @@ export const serveBrowser = (options: {
           );
         }
         case "spellSettings":
-          return signIns();
+          return openSettings("languages");
         case "search":
           return openFromPage(searchFor(defaultEngine(addressBar).url, action.text), kind, {
             _tag: "behind",
@@ -4626,10 +4627,10 @@ export const serveBrowser = (options: {
       },
     };
 
-    /** Settings, in the main window, where the person finds the browser's sign-ins. */
+    /** Settings opens in the main window, where the browser's own are. */
     const sendToMain = commandSender(options.main);
-    const signIns = () => {
-      sendToMain({ _tag: "settings" });
+    const openSettings = (at: BrowserSettingsAt) => {
+      sendToMain({ _tag: "settings", at });
       bringForward(options.main);
     };
 
@@ -4735,7 +4736,7 @@ export const serveBrowser = (options: {
       },
       closeTabs,
       dragTab,
-      signIns,
+      openSettings,
       zoomed,
       savePage,
       savePdf,

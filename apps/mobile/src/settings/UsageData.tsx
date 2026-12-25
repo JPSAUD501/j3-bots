@@ -19,13 +19,15 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon.tsx";
 import { AnimatedView } from "../conversation/animated.ts";
-import { Problem, Quiet, SkeletonRows, SwitchRow } from "../components/form.tsx";
+import { Problem, Quiet, SkeletonRows } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import type { Navigation } from "../navigation.tsx";
 import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { Button } from "../ui.tsx";
+import { SettingSwitch } from "./rows.tsx";
+import { useChangeSetting } from "./save.ts";
 
 // The server's switch for anonymous usage data, in the About
 // page's privacy area: one sentence of what it is, where to read more, and
@@ -44,22 +46,17 @@ export function UsageDataRow({
   const navigation = useNavigation<Navigation>();
   const save: SettingsSaves["usage-data"] = useReadable(client.settingsSaves["usage-data"]);
   const failed = useSaveFailed(save);
-  const readOnly = view.heldOff || !connected;
+  const change = useChangeSetting();
   return (
     <>
-      <View className="gap-1">
-        <SwitchRow
-          label={t("usageData.switch")}
-          hint={view.heldOff ? t("usageData.heldOff") : t("usageData.body")}
-          value={view.checked}
-          readOnly={readOnly}
-          onChange={(enabled) => {
-            if (readOnly) return;
-            void client.updateSettings({ section: "usage-data", changes: { enabled } });
-          }}
-        />
-        <Problem>{failed ? t("settings.saveFailed") : null}</Problem>
-      </View>
+      <SettingSwitch
+        setting="usageData"
+        {...(view.heldOff ? { hint: t("usageData.heldOff") } : {})}
+        value={view.checked}
+        readOnly={view.heldOff || !connected}
+        failed={failed}
+        onChange={(enabled) => change({ section: "usage-data", changes: { enabled } })}
+      />
       <View className="flex-row flex-wrap items-center gap-x-4">
         <PressScale
           accessibilityRole="link"

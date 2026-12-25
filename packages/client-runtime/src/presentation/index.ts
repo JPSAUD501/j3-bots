@@ -507,7 +507,6 @@ export {
 } from "./rosterMotion.ts";
 export { shownSaveProblem } from "./saves.ts";
 export { type Shared, type SharedFile, type SharedMessage, sharedMessage } from "./share.ts";
-export { editsAfterFailedSave, noEdits, type SettingsEdits, settingsPatch } from "./settings.ts";
 export { hubNeedsYou, providersNeedYou } from "./needsYou.ts";
 export { USAGE_DATA_DOCS, type UsageDataSwitch, usageDataSwitch } from "./usageData.ts";
 export {

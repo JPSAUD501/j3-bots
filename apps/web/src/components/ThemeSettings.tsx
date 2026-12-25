@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Dialog } from "@base-ui/react/dialog";
 import { type ThemeChoice, themeChoices } from "@j3-bots/client-runtime/presentation";
-import type { WebSettingId } from "@j3-bots/client-runtime/settings/web";
 import { themeDescription, themeMakerText, themeName } from "@j3-bots/client-runtime/wording";
 import {
   THEME_NAME_LENGTH,
@@ -23,6 +22,7 @@ import {
   useShownThemes,
   useThemePicture,
 } from "../themes/ThemeRuntime";
+import { SettingAnchor } from "./settings/found";
 import { Button } from "./ui/button";
 import { ConfirmRemoval } from "./ui/confirm";
 import { alertPanel, dialogBackdrop, dialogTitle } from "./ui/dialog";
@@ -91,7 +91,7 @@ function Themes({
   const saved = shown !== null && shown.origin._tag !== "built-in" ? shown : null;
 
   return (
-    <div data-setting={"theme" satisfies WebSettingId} className="flex flex-col gap-3">
+    <SettingAnchor setting="theme" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <span id={headingId} className="text-sm">
           {t("settings.themes")}
@@ -179,7 +179,7 @@ function Themes({
         save={themes.intents.save}
         apply={pick}
       />
-    </div>
+    </SettingAnchor>
   );
 }
 

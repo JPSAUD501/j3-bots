@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { WebSettingId } from "@j3-bots/client-runtime/settings/web";
+
+/** Where Settings was asked to be: a place, and the setting there to bring into view. */
+export type SettingsAsked = SettingsPlace & { readonly setting?: WebSettingId };
 
 /**
  * One text for each place of Settings. The row or link that opens a place

@@ -4,12 +4,12 @@ import * as Schema from "effect/Schema";
 import { type FormEvent, useState } from "react";
 import { useI18n } from "../app/context";
 import type { DesktopConnections } from "../shell/data";
-import { Section, SwitchRow } from "./SettingsSection";
+import { SettingSwitch } from "./settings/rows";
 import { Button } from "./ui/button";
 import { lineField } from "./ui/field";
 import { Select } from "./ui/select";
 
-// How the desktop app looks sites' names up (decision 0161), as Chrome's
+// How the desktop app looks sites' names up as Chrome's
 // "Use secure DNS" sets it: over an encrypted connection or not, through the
 // computer's own DNS service or another.
 
@@ -61,17 +61,15 @@ export function ConnectionsSection({ connections }: { connections: DesktopConnec
   };
 
   return (
-    <Section title={t("desktopBrowser.connections")}>
-      <SwitchRow
-        label={t("desktopBrowser.connections.secureDns")}
-        hint={t("desktopBrowser.connections.secureDns.hint")}
-        checked={secureDns._tag !== "off"}
-        readOnly={changing}
-        onChange={(on) => {
-          setPick("automatic");
-          change(on ? { _tag: "automatic" } : { _tag: "off" });
-        }}
-      />
+    <SettingSwitch
+      setting="secureDns"
+      checked={secureDns._tag !== "off"}
+      readOnly={changing}
+      onChange={(on) => {
+        setPick("automatic");
+        change(on ? { _tag: "automatic" } : { _tag: "off" });
+      }}
+    >
       {secureDns._tag !== "off" && (
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -115,6 +113,6 @@ export function ConnectionsSection({ connections }: { connections: DesktopConnec
           )}
         </div>
       )}
-    </Section>
+    </SettingSwitch>
   );
 }

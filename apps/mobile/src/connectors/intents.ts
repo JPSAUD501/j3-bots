@@ -35,9 +35,7 @@ export function useConnectorsIntents(): ConnectorsIntents {
     openPage: (url) => {
       void Linking.openURL(url).catch(() => undefined);
     },
-    // Secrets are on their page of Settings, over the connectors, which wait as they
-    // were under it.
-    openSecrets: () => navigation.push("settingsPage", { page: "secrets" }),
+    openSecrets: () => navigation.push("secrets"),
   };
 }
 

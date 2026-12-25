@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useNavigation, usePreventRemove } from "@react-navigation/native";
 import { Check } from "lucide-react-native";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Text, TextInput } from "../text.tsx";
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -13,6 +13,7 @@ import { useBreathing } from "../motion.ts";
 import { useColor } from "../theme.ts";
 import { PressScale } from "../press.tsx";
 import { Button, Switch } from "../ui.tsx";
+import { FocusTarget } from "./focusTarget.ts";
 import { Icon } from "./Icon.tsx";
 
 // The parts the details, the forms and Settings are built from. Each owns its
@@ -31,6 +32,7 @@ export function Section(props: {
   readonly apart?: boolean;
   readonly children: ReactNode;
 }) {
+  const target = use(FocusTarget);
   return (
     <View
       className={
@@ -39,7 +41,11 @@ export function Section(props: {
     >
       {props.title !== undefined && (
         <View className="flex-row items-center justify-between gap-2">
-          <Text accessibilityRole="header" className="text-xs font-medium text-muted-foreground">
+          <Text
+            ref={target}
+            accessibilityRole="header"
+            className="text-xs font-medium text-muted-foreground"
+          >
             {props.title}
           </Text>
           {props.action}
@@ -115,19 +121,24 @@ export function TextField(props: {
   /** Takes the focus, and raises the keyboard, as the screen opens. */
   readonly autoFocus?: boolean;
   readonly onBlur?: () => void;
+  /** Enter, on a field of one line. */
+  readonly onSubmit?: () => void;
 }) {
+  const target = use(FocusTarget);
   const placeholderColor = useColor("accent-muted-foreground");
   const error = props.error ?? null;
   return (
     <View className="gap-1">
       <Text className="text-sm text-foreground">{props.label}</Text>
       <TextInput
+        ref={target}
         accessibilityLabel={props.label}
         accessibilityHint={props.hint}
         aria-invalid={error !== null}
         value={props.value}
         onChangeText={props.onChange}
         onBlur={props.onBlur}
+        onSubmitEditing={props.onSubmit}
         autoFocus={props.autoFocus === true}
         editable={props.readOnly !== true}
         placeholder={props.placeholder}
@@ -192,7 +203,6 @@ export function ChoiceRow(props: {
       {props.leading}
       <View className="min-w-0 flex-1">
         <Text
-          numberOfLines={1}
           className={`text-base ${unavailable && !props.selected ? "text-muted-foreground" : "text-foreground"}`}
         >
           {props.label}

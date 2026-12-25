@@ -6,7 +6,7 @@ import type { Root } from "react-dom/client";
 import { createTestRoot } from "../app/testRoot";
 import type { TailscaleIntents } from "../shell/data";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { TailscaleReach } from "./TailscaleReach";
+import { TailscaleReach, useTailscale } from "./TailscaleReach";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -41,17 +41,20 @@ afterEach(() => {
 });
 
 /** The card, reading Tailscale through `intents`. */
-const show = async (intents: TailscaleIntents) => {
-  await act(async () =>
-    root.render(
-      <TailscaleReach
-        tailscale={intents}
-        here={false}
-        connected
-        onStartPairing={() => new Promise(() => {})}
-      />,
-    ),
+function Card({ intents }: { readonly intents: TailscaleIntents }) {
+  return (
+    <TailscaleReach
+      tailscale={intents}
+      reading={useTailscale(intents.status, true)}
+      here={false}
+      connected
+      onStartPairing={() => new Promise(() => {})}
+    />
   );
+}
+
+const show = async (intents: TailscaleIntents) => {
+  await act(async () => root.render(<Card intents={intents} />));
 };
 
 const button = (name: string) => {

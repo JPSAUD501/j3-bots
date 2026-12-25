@@ -5,8 +5,6 @@ import {
   useJ3Client,
   useRecentTurns,
 } from "@j3-bots/client-runtime/react";
-import { type SettingsPage, settingsPageWords } from "@j3-bots/client-runtime/settings";
-import { layout } from "@j3-bots/design-tokens";
 import {
   type RouteProp,
   useFocusEffect,
@@ -14,37 +12,38 @@ import {
   useNavigation,
   useRoute,
 } from "@react-navigation/native";
-import { useCallback } from "react";
-import { ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCallback, useLayoutEffect } from "react";
+import { View } from "react-native";
 import { phoneLinkAvailable, usePhoneLink } from "../platform/phoneLink.ts";
-import { ConnectorsSection } from "../connectors/ConnectorsSection.tsx";
-import { useI18n } from "../i18n.ts";
-import type { Navigation, Screens } from "../navigation.tsx";
-import { SecretsSection } from "../secrets/SecretsSection.tsx";
+import type { Navigation, Screens, SettingsPagePlace } from "../navigation.tsx";
 import { TelegramSettings } from "../telegram/TelegramSettings.tsx";
 import { Text } from "../text.tsx";
+import { ChannelSection } from "../update/UpdatePanels.tsx";
 import { AboutSection } from "./About.tsx";
+import { AccountSection } from "./Accounts.tsx";
 import { BrowserSection } from "./BrowserSettings.tsx";
 import { DevicesSection } from "./Devices.tsx";
+import { SettingsScroll } from "./found.tsx";
 import { PhoneLinkSection } from "./PhoneLink.tsx";
-import { NotificationsSection, SuggestedReplies, YouSection } from "./Profile.tsx";
-import { ProvidersSection } from "./Providers.tsx";
-import { AppearanceSection, LanguageSection, ServerSection, SignOutSection } from "./ThisPhone.tsx";
+import { usePlaceWords } from "./placeWords.ts";
+import { GeneralSection, NotificationsSection } from "./Profile.tsx";
+import { AccountsAdvanced, ProvidersSection } from "./Providers.tsx";
+import { AppearanceSection, ServerSection, SignOutSection } from "./ThisPhone.tsx";
 import { UsageSection } from "./Usage.tsx";
-import { VoiceSection } from "./Voice.tsx";
+import { VoiceSection, VoiceWordsSection } from "./Voice.tsx";
 
 /**
- * One page of Settings, named in the header, with the line that says what it
- * holds over its groups. Coming to it reads the settings and the devices
- * again, as the list does, for a page opened straight from the roster's
- * update notice.
+ * One page of Settings, or what opens under one, named in the header, with
+ * the line that says what it holds over its groups. Coming to it reads the
+ * settings and the devices again, as the list does, for a page opened
+ * straight from the roster's update notice.
  */
 export function SettingsPageScreen() {
   const client = useJ3Client();
-  const insets = useSafeAreaInsets();
-  const { page } = useRoute<RouteProp<Screens, "settingsPage">>().params;
-  const { description } = settingsPageWords(page, useI18n());
+  const navigation = useNavigation<Navigation>();
+  const { setting, ...place } = useRoute<RouteProp<Screens, "settingsPage">>().params;
+  const { title, description } = usePlaceWords(place);
+  useLayoutEffect(() => navigation.setOptions({ title }), [navigation, title]);
   useFocusEffect(
     useCallback(() => {
       client.refreshSettings();
@@ -52,55 +51,48 @@ export function SettingsPageScreen() {
     }, [client]),
   );
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{
-        width: "100%",
-        maxWidth: layout.textColumn,
-        alignSelf: "center",
-        paddingBottom: insets.bottom + 24,
-      }}
-    >
+    <SettingsScroll setting={setting}>
       <View className="px-5 pt-4">
         <Text className="text-sm text-muted-foreground">{description}</Text>
       </View>
-      <PageBody page={page} />
-    </ScrollView>
+      <PlaceBody place={place} />
+    </SettingsScroll>
   );
 }
 
-/** What one page holds. */
-function PageBody({ page }: { readonly page: SettingsPage }) {
+/** What one place holds. */
+function PlaceBody({ place }: { readonly place: SettingsPagePlace }) {
   const connected = useConnection()._tag === "connected";
-  switch (page) {
+  switch (place.page) {
     case "general":
-      return (
-        <>
-          <YouSection connected={connected} />
-          <LanguageSection />
-          <SuggestedReplies connected={connected} />
-        </>
-      );
+      return <GeneralSection connected={connected} />;
     case "notifications":
       return <NotificationsPage connected={connected} />;
     case "phone":
       return <PhoneLinkSection />;
     case "computer":
-      // A computer's own page, in its desktop app: never listed here.
+    case "where":
+      // A computer's own, in its desktop app and in a browser: never listed here.
       return null;
     case "appearance":
       return <AppearanceSection />;
     case "voice":
-      return <VoiceSection connected={connected} />;
+      return place.sub === null ? (
+        <VoiceSection connected={connected} />
+      ) : (
+        <VoiceWordsSection connected={connected} />
+      );
     case "accounts":
-      return <ProvidersSection />;
+      switch (place.sub?._tag) {
+        case undefined:
+          return <ProvidersSection />;
+        case "advanced":
+          return <AccountsAdvanced connected={connected} />;
+        case "account":
+          return <AccountSection providerId={place.sub.providerId} />;
+      }
     case "usage":
       return <UsagePage />;
-    case "connectors":
-      return <ConnectorsSection />;
-    case "secrets":
-      return <SecretsSection />;
     case "browser":
       return <BrowserSection connected={connected} />;
     case "telegram":
@@ -109,13 +101,12 @@ function PageBody({ page }: { readonly page: SettingsPage }) {
       return (
         <>
           <DevicesSection connected={connected} />
+          <ServerSection />
           <SignOutSection />
         </>
       );
-    case "where":
-      return <ServerSection />;
     case "about":
-      return <AboutSection connected={connected} />;
+      return place.sub === null ? <AboutSection connected={connected} /> : <ChannelSection />;
   }
 }
 
@@ -134,7 +125,10 @@ function LinkedNotificationsPage({ connected }: { readonly connected: boolean })
   return (
     <NotificationsSection
       connected={connected}
-      thisPhone={{ linked, open: () => navigation.push("settingsPage", { page: "phone" }) }}
+      thisPhone={{
+        linked,
+        open: () => navigation.push("settingsPage", { page: "phone", sub: null }),
+      }}
     />
   );
 }

@@ -18,6 +18,7 @@ import { UsageDataRow } from "../UsageData";
 import { Button } from "../ui/button";
 import { type WhatsNewIntents, WhatsNewButton } from "../WhatsNew";
 import { useAsked, useAskedSwitch } from "./asked";
+import { SettingAnchor } from "./found";
 import { useOffered } from "./offered";
 import type { SettingsProps } from "./props";
 import {
@@ -238,8 +239,10 @@ export function WhatsNew({ whatsNew }: { readonly whatsNew: WhatsNewIntents }) {
   if (versions.length === 0) return null;
   return (
     <Section title={t("whatsNew.title")}>
-      <p className="text-xs text-muted-foreground">{t("whatsNew.description")}</p>
-      <WhatsNewButton whatsNew={whatsNew} place="about" />
+      <SettingAnchor setting="whatsNew" className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">{t("whatsNew.description")}</p>
+        <WhatsNewButton whatsNew={whatsNew} place="about" />
+      </SettingAnchor>
       <SettingSwitch
         setting="whatsNewAfterUpdate"
         checked={openAfterUpdate}
@@ -275,7 +278,11 @@ export function Privacy({
           intents={intents}
         />
       )}
-      {diagnostics !== undefined && <DiagnosticsRow diagnostics={diagnostics} />}
+      {diagnostics !== undefined && (
+        <SettingAnchor setting="diagnostics">
+          <DiagnosticsRow diagnostics={diagnostics} />
+        </SettingAnchor>
+      )}
     </Section>
   );
 }

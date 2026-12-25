@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SettingsSave } from "@j3-bots/client-runtime";
 import { useSaveFailed } from "@j3-bots/client-runtime/react";
-import type { SettingDefinition, SettingsPlace } from "@j3-bots/client-runtime/settings";
+import type { SettingDefinition } from "@j3-bots/client-runtime/settings";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
 import { ChevronRightIcon } from "lucide-react";
 import {
@@ -20,8 +20,9 @@ import { Icon } from "../ui/icon";
 import { Segmented } from "../ui/segmented";
 import { Select } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { SettingAnchor } from "./found";
 import { useOffered } from "./offered";
-import { placeKey } from "./place";
+import { placeKey, type SettingsAsked } from "./place";
 
 // The rows every page of Settings is made of. Each takes the setting it is
 // for, whose definition gives its words and says whether it is offered: a
@@ -94,7 +95,7 @@ export function SettingRow({
   };
   const Label = labels ? "label" : "span";
   return (
-    <div data-setting={setting} className="flex flex-col gap-1.5 py-1">
+    <SettingAnchor setting={setting} className="flex flex-col gap-1.5 py-1">
       <div
         className={cn(
           "flex gap-x-4 gap-y-2",
@@ -124,7 +125,10 @@ export function SettingRow({
           )}
         </span>
         {renderControl !== undefined && (
-          <span className={cn("flex min-w-0", fit === "field" ? "grow basis-56" : "shrink-0")}>
+          <span
+            data-setting-control=""
+            className={cn("flex min-w-0", fit === "field" ? "grow basis-56" : "shrink-0")}
+          >
             {renderControl(ids)}
           </span>
         )}
@@ -134,7 +138,7 @@ export function SettingRow({
       <p role="status" className="text-xs text-blocked empty:sr-only">
         {problem}
       </p>
-    </div>
+    </SettingAnchor>
   );
 }
 
@@ -147,14 +151,14 @@ export function SettingsGroup({ setting, problem = null, children }: Omit<RowPro
   if (!useOffered(setting)) return null;
   const { label, hint }: Pick<SettingDefinition<never>, "label" | "hint"> = webSettings[setting];
   return (
-    <div data-setting={setting}>
+    <SettingAnchor setting={setting}>
       <Section title={t(label)} {...(hint === undefined ? undefined : { description: t(hint) })}>
         {children}
         <p role="status" className="text-xs text-blocked empty:sr-only">
           {problem}
         </p>
       </Section>
-    </div>
+    </SettingAnchor>
   );
 }
 
@@ -312,13 +316,13 @@ export function PlaceLink({
   start,
   onOpen,
 }: {
-  readonly to: SettingsPlace;
+  readonly to: SettingsAsked;
   readonly label: string;
   readonly hint?: ReactNode;
   readonly value?: ReactNode;
   /** What stands before the name, as a service's tile. */
   readonly start?: ReactNode;
-  readonly onOpen: (place: SettingsPlace) => void;
+  readonly onOpen: (place: SettingsAsked) => void;
 }) {
   return (
     <button

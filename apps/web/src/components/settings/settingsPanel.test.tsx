@@ -4,11 +4,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { ProfileChanges, SettingsChange, SettingsSave } from "@j3-bots/client-runtime";
 import { AiSessionProvider } from "@j3-bots/client-runtime/react";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import { type EngineStatus, ProviderId, type ProviderStatus } from "@j3-bots/contracts";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../../app/testRoot";
 import { useSampleSource } from "../../gallery/sampleSource";
+import type { SettingsAsked } from "./place";
+import type { SettingsData } from "./props";
 import { SettingsPanel } from "./SettingsPanel";
 
 declare global {
@@ -43,16 +46,27 @@ afterEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = undefined;
 });
 
-/** The sample's Settings, opened at `at` as a phone shows it. */
-function Panel({ at, profile }: { at: SettingsPlace; profile?: SettingsSave<ProfileChanges> }) {
+/** The sample's Settings, opened at `at`, as a phone shows it unless `wide`; `server` is what it says instead. */
+function Panel({
+  at,
+  profile,
+  server,
+  wide = false,
+}: {
+  at: SettingsPlace | null;
+  profile?: SettingsSave<ProfileChanges>;
+  server?: (sample: SettingsData) => Partial<SettingsData>;
+  wide?: boolean;
+}) {
   const { data, intents } = useSampleSource();
-  const [place, setPlace] = useState<SettingsPlace | null>(at);
+  const [place, setPlace] = useState<SettingsAsked | null>(at);
   return (
     <AiSessionProvider>
       <Dialog.Root>
         <SettingsPanel
           data={{
             ...data,
+            ...server?.(data),
             settingsPlace: place,
             settingsSaves:
               profile === undefined ? data.settingsSaves : { ...data.settingsSaves, profile },
@@ -67,14 +81,14 @@ function Panel({ at, profile }: { at: SettingsPlace; profile?: SettingsSave<Prof
             settingNotSaved: notSaved,
           }}
           titleId="settings"
-          wide={false}
+          wide={wide}
         />
       </Dialog.Root>
     </AiSessionProvider>
   );
 }
 
-const show = (at: SettingsPlace, profile?: SettingsSave<ProfileChanges>) =>
+const show = (at: SettingsPlace | null, profile?: SettingsSave<ProfileChanges>) =>
   act(async () =>
     root.render(<Panel at={at} {...(profile === undefined ? undefined : { profile })} />),
   );
@@ -91,6 +105,13 @@ const control = <E extends HTMLElement>(setting: string, tag: string) =>
 const click = (element: HTMLElement) => act(async () => element.click());
 const press = (on: HTMLElement, type: "keydown" | "keyup", key: string) =>
   on.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+
+/** Types `text` in `field` as the person would, which React hears as a change. */
+const type = (field: HTMLInputElement, text: string) =>
+  act(async () => {
+    Reflect.set(HTMLInputElement.prototype, "value", text, field);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 const general: SettingsPlace = { page: "general", sub: null };
 
@@ -171,5 +192,85 @@ describe("a change that is not saved", () => {
     await click(found('[aria-label="All settings"]'));
     await act(async () => refuse(false));
     expect(notSaved).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a setting found by the search", () => {
+  it("opens on its page with the keyboard on its control, and Back returns to what was found", async () => {
+    await show(null);
+    const field = found<HTMLInputElement>('input[type="search"]');
+    field.focus();
+    await type(field, "filler");
+    await act(async () => {
+      press(field, "keydown", "Enter");
+    });
+    expect(heading().textContent).toBe("Words and corrections");
+    expect(document.activeElement).toBe(control("voiceFillers", '[role="switch"]'));
+
+    await click(found('[aria-label="Search results"]'));
+    expect(found<HTMLInputElement>('input[type="search"]').value).toBe("filler");
+    expect(found('[role="option"]').textContent).toContain("Remove filler words");
+  });
+
+  it("leaves the keyboard where the person went on typing when its row comes late", async () => {
+    const render = (server?: () => Partial<SettingsData>) =>
+      act(async () =>
+        root.render(<Panel at={null} wide {...(server === undefined ? undefined : { server })} />),
+      );
+    await render(() => ({ settings: null }));
+    const field = found<HTMLInputElement>('input[type="search"]');
+    field.focus();
+    await type(field, "time zone");
+    await act(async () => {
+      press(field, "keydown", "Enter");
+    });
+    expect(heading().textContent).toBe("General");
+    await act(async () => {
+      press(field, "keydown", "d");
+    });
+    await render();
+    control("timeZone", "select");
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+describe("an account's page", () => {
+  it("keeps what was typed while the engine starts again, and closes once the account is gone", async () => {
+    const providerId = ProviderId.make("claude-code");
+    const render = (engine: Partial<EngineStatus>) =>
+      act(async () =>
+        root.render(
+          <Panel
+            at={{ page: "accounts", sub: { _tag: "account", providerId } }}
+            server={({ engine: sample }) => ({ engine: sample && { ...sample, ...engine } })}
+          />,
+        ),
+      );
+    const account: ProviderStatus = {
+      id: providerId,
+      name: "Claude Code",
+      harness: "claude-code",
+      status: { _tag: "ready" },
+      models: [],
+      usage: [],
+      setup: {
+        enabled: true,
+        added: false,
+        binaryPath: null,
+        launchArguments: "",
+        home: "/home/ana/.j3-bots/providers/claude-code",
+      },
+    };
+    const name = () => found<HTMLInputElement>("form input");
+    await render({ providers: [account] });
+    await type(name(), "Work");
+    await render({ state: { _tag: "starting" }, providers: [] });
+    expect(name().value).toBe("Work");
+    expect(name().readOnly).toBe(true);
+    await render({ providers: [account] });
+    expect(name().value).toBe("Work");
+    expect(name().readOnly).toBe(false);
+    await render({ providers: [] });
+    expect(heading().textContent).toBe("AI accounts");
   });
 });

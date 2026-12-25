@@ -17,17 +17,22 @@ import { PhoneAccessSetting } from "../PhoneAccess";
 import { Section } from "../SettingsSection";
 import { SetUpApps } from "../SetUpApps";
 import { SignOutDevice } from "../SignOutDevice";
-import { TailscaleReach } from "../TailscaleReach";
+import { TailscaleReach, type TailscaleReading } from "../TailscaleReach";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { Select } from "../ui/select";
 import { SkeletonRows } from "../ui/skeleton";
+import { SettingAnchor } from "./found";
 import { NotSaved } from "./notSaved";
 import type { SettingsIntents, SettingsProps } from "./props";
 import { SettingsGroup } from "./rows";
 
 /** Settings → Devices: the ways to reach the bots from another one, then the ones paired. */
-export function DevicesPage({ data, intents }: SettingsProps) {
+export function DevicesPage({
+  data,
+  intents,
+  tailscale,
+}: SettingsProps & { readonly tailscale: TailscaleReading }) {
   const { t } = useI18n();
   return (
     <>
@@ -37,18 +42,21 @@ export function DevicesPage({ data, intents }: SettingsProps) {
       {intents.tailscale !== undefined && (
         <TailscaleReach
           tailscale={intents.tailscale}
+          reading={tailscale}
           here={intents.local !== undefined}
           connected={data.connected}
           onStartPairing={intents.startPairing}
         />
       )}
       {intents.local !== undefined && <PhoneAccessSetting phone={intents.local.phone} />}
-      <SetUpApps
-        connected={data.connected}
-        onStartPairing={intents.startPairing}
-        serverVersion={data.serverVersion}
-        inDesktopApp={intents.server !== undefined || intents.local !== undefined}
-      />
+      <SettingAnchor setting="apps">
+        <SetUpApps
+          connected={data.connected}
+          onStartPairing={intents.startPairing}
+          serverVersion={data.serverVersion}
+          inDesktopApp={intents.server !== undefined || intents.local !== undefined}
+        />
+      </SettingAnchor>
       <PairedDevices
         devices={data.devices}
         connected={data.connected}
@@ -287,8 +295,10 @@ function SignOut({ onSignOut }: { onSignOut: SettingsIntents["signOut"] }) {
   const { t } = useI18n();
   return (
     <Section apart>
-      <p className="text-xs text-muted-foreground">{t("settings.signOut.hint")}</p>
-      <SignOutDevice onSignOut={onSignOut} />
+      <SettingAnchor setting="signOut" className="flex flex-col gap-3">
+        <p className="text-xs text-muted-foreground">{t("settings.signOut.hint")}</p>
+        <SignOutDevice onSignOut={onSignOut} />
+      </SettingAnchor>
     </Section>
   );
 }

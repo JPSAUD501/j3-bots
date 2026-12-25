@@ -27,10 +27,11 @@ const chromeLinkOf = (bridge: HostedBridge): DesktopChromeLink => ({
 export const desktopChromeLink: DesktopChromeLink | null =
   hostedBridge === null ? null : chromeLinkOf(hostedBridge);
 
-/** J3 Link's state, as the app tells it; `null` until it has. */
-export function useChromeLink(bridge: DesktopChromeLink): ChromeLinkState | null {
+/** J3 Link's state, as the app tells it; `null` until it has, and in a browser. */
+export function useChromeLink(bridge: DesktopChromeLink | null): ChromeLinkState | null {
   const [state, setState] = useState<ChromeLinkState | null>(null);
   useEffect(() => {
+    if (bridge === null) return;
     let live = true;
     const stop = bridge.onChange(setState);
     void bridge.ask({ _tag: "state" }).then((now) => {

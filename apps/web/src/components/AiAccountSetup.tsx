@@ -119,7 +119,15 @@ function SetUpAccountRow({
       stale={stale}
       setup={
         <>
-          {wasOff && <AccountSwitch entry={entry} name={name} readOnly={stale} actions={actions} />}
+          {wasOff && (
+            <AccountSwitch
+              entry={entry}
+              name={name}
+              readOnly={stale}
+              actions={actions}
+              underStatus
+            />
+          )}
           <PlaceLink
             to={{
               page: "accounts",
@@ -138,8 +146,8 @@ function SetUpAccountRow({
 
 /**
  * What the operator sets up of one account: whether bots use it, and its
- * form. While the server is out of reach it stays, with what was typed, and
- * changes nothing (`readOnly`).
+ * form. While the server is out of reach, or the engine is not running, it
+ * stays, with what was typed, and changes nothing (`readOnly`).
  */
 export function AccountSetup({
   entry,
@@ -170,17 +178,22 @@ export function AccountSetup({
   );
 }
 
-/** Whether bots use the account, and what turning it off does, or did. */
+/**
+ * Whether bots use the account, and what turning it off does, or did.
+ * `underStatus`: under the account's own line, which says when it is off.
+ */
 function AccountSwitch({
   entry: { provider, setup },
   name,
   readOnly,
   actions,
+  underStatus = false,
 }: {
   readonly entry: SetUpAccount;
   readonly name: string;
   readonly readOnly: boolean;
   readonly actions: ProviderActions;
+  readonly underStatus?: boolean;
 }) {
   const { t } = useI18n();
   const switchId = useId();
@@ -195,9 +208,11 @@ function AccountSwitch({
           <label htmlFor={switchId} className="text-sm">
             {t("accounts.use", { name })}
           </label>
-          <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
-            {t(use.checked ? "accounts.on" : "accounts.off")}
-          </span>
+          {(use.checked || !underStatus) && (
+            <span id={hintId} className="text-2xs text-pretty text-muted-foreground">
+              {t(use.checked ? "accounts.on" : "accounts.off")}
+            </span>
+          )}
         </span>
         <Switch
           id={switchId}
@@ -229,7 +244,7 @@ function AccountForm({
 }: {
   readonly entry: SetUpAccount;
   readonly name: string;
-  /** The server is out of reach: nothing here can be saved, or typed. */
+  /** The server is out of reach, or the engine is not running: nothing here can be saved, or typed. */
   readonly offline: boolean;
   readonly actions: ProviderActions;
   readonly defaultEdits: AccountEdits;

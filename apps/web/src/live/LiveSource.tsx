@@ -81,12 +81,12 @@ import {
   templateFileName,
   type TemplateRead,
 } from "@j3-bots/client-runtime/presentation";
-import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
 import {
   type AppLink,
   type BrowserAsk,
   type ConnectRefusal,
   type BrowserAskable,
+  type BrowserSettingsAt,
   CONTROLS_ROW,
   type Destination,
   type MovedAway,
@@ -201,6 +201,7 @@ import { takeToScreen } from "./takeToScreen";
 import { desktopBrowserImport, desktopDefaultBrowser } from "./desktopImport";
 import { useDefaultBrowser } from "../browser/desktop/defaultBrowser";
 import { writeImportedBookmarks } from "../components/browserImport/bookmarks";
+import type { SettingsAsked } from "../components/settings/place";
 import { useScreenRecordings } from "./recordings";
 import {
   asksSilently,
@@ -212,6 +213,13 @@ import { askLocalDevice, localMode, useLocalServer } from "./localServer";
 import { type LinkedPairing, LinkedPairingCode } from "./pairingLink";
 import { signInOpening, signInUnencrypted } from "./platform";
 import { useSavesUnderWay } from "./savesUnderWay";
+
+/** Where Settings opens as J3 Browser asks for it. */
+const browserSettings = {
+  browser: { page: "browser", sub: null },
+  sites: { page: "browser", sub: { _tag: "privacy" }, setting: "siteData" },
+  languages: { page: "browser", sub: { _tag: "languages" } },
+} as const satisfies Record<BrowserSettingsAt, SettingsAsked>;
 
 /** In the desktop app, opens its browser's Site settings in the browser's window. */
 const siteSettingsOf = (browser: Desktop["browser"]) => () =>
@@ -1163,7 +1171,7 @@ function LiveShell({
   const [memoryEditing, setMemoryEditing] = useState(false);
   const [roomFormUnsaved, setRoomFormUnsaved] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPlace, setSettingsPlace] = useState<SettingsPlace | null>(null);
+  const [settingsPlace, setSettingsPlace] = useState<SettingsAsked | null>(null);
   // The connectors screen, and what opened it; null while it is closed.
   const [connectorsOpening, setConnectorsOpening] = useState<ConnectorsPlace | null>(null);
   const openConnectors = (opening: ConnectorsPlace) => {
@@ -1180,7 +1188,7 @@ function LiveShell({
   if (settingsOpen && (roster === null || noneYet)) setSettingsOpen(false);
   // Read each time Settings shows its usage, and on every socket while it does.
   const recentTurns = useRecentTurns(settingsOpen && settingsPlace?.page === "usage");
-  const browserSignIns = useSignIns(settingsOpen && settingsPlace?.page === "browser");
+  const browserSignIns = useSignIns(settingsOpen);
   // What the shell shows with nothing over it.
   const [shown, setShown] = useState<EntryTarget | null>(null);
   const botSaves = useReadable(j3.botSaves);
@@ -1512,6 +1520,11 @@ function LiveShell({
               openTarget(command.target);
               recordFrom(command.target);
             }
+            return;
+          // From J3 Browser, at its own: with Settings open already, it goes there.
+          case "settings":
+            runShellAction("settings");
+            if (command.at !== undefined) setSettingsPlace({ ...browserSettings[command.at] });
             return;
           default:
             runShellAction(command._tag);
