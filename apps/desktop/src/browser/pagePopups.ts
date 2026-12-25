@@ -17,8 +17,8 @@ import type { TabPage, WindowAsked } from "./tab.ts";
 // person led that asks for a size opens as a window of its own; any other is a
 // tab.
 
-/** The isolated world a blocked window is asked for again in, by its name. */
-const WORLD = "j3-popups";
+/** The isolated world the blocked window `id` is asked for again in, by its name: one of its own. */
+const worldOf = (id: string) => `j3-popup-${id}`;
 
 /** Where a page asked for its window to be, and how large its page: what it left out is `null`. */
 export interface PopupPlace {
@@ -69,20 +69,24 @@ export const popupPlace = ({
 /** A window that was not let open. */
 interface Held {
   readonly id: string;
-  /**
-   * How it is asked for again: the script, and the world it runs in, in the document that asked.
-   * `null` while it cannot be.
-   */
-  again: {
-    readonly url: string;
+  readonly url: string;
+  /** What asks for it again, run in the document that asked. */
+  readonly script: string;
+  /** The document that asked, or `null` once it is gone, or where nothing says which it is. */
+  asker: {
     readonly session: string;
-    readonly world: number;
-    readonly script: string;
+    /** The world the script runs in there, by the id Chromium gives no other: `null` until there is one. */
+    readonly world: string | null;
   } | null;
 }
 
-const decodeWorld = Schema.decodeUnknownOption(Schema.Struct({ executionContextId: Schema.Int }));
-const decodeSession = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
+const decodeMade = Schema.decodeUnknownOption(
+  Schema.Struct({ context: Schema.Struct({ name: Schema.String, uniqueId: Schema.String }) }),
+);
+const decodeUnmade = Schema.decodeUnknownOption(
+  Schema.Struct({ executionContextUniqueId: Schema.String }),
+);
+const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
 
 /** What the debugger names the origin of a document that is of no site, as a sandboxed frame's. */
 const NO_ORIGIN = "://";
@@ -161,27 +165,45 @@ export const makePagePopups = (options: {
     if (known?.contents === contents) return known.popups;
     known?.stop();
     const popups: Array<Held> = [];
-    // Only the document that asked can ask again: once it goes, no one can.
     const heard = (_event: Electron.Event, method: string, params: unknown, session: string) => {
-      const world =
-        method === "Runtime.executionContextDestroyed"
-          ? Option.getOrNull(decodeWorld(params))
-          : null;
-      const left =
-        method === "Target.detachedFromTarget"
-          ? Option.getOrNull(decodeSession(params))?.sessionId
-          : method === "Runtime.executionContextsCleared"
-            ? session
-            : undefined;
-      const gone = popups.filter(
-        ({ again }) =>
-          again !== null &&
-          (again.session === left ||
-            (again.session === session && again.world === world?.executionContextId)),
+      const askers = popups.flatMap((popup) =>
+        popup.asker === null ? [] : [{ popup, asker: popup.asker }],
       );
-      if (gone.length === 0) return;
-      for (const popup of gone) popup.again = null;
-      options.changed();
+      if (method === "Runtime.executionContextCreated") {
+        const made = Option.getOrNull(decodeMade(params))?.context;
+        const its = askers.find(
+          ({ popup, asker }) => asker.session === session && worldOf(popup.id) === made?.name,
+        );
+        if (made === undefined || its === undefined) return;
+        its.popup.asker = { session, world: made.uniqueId };
+        options.changed();
+        return;
+      }
+      // Only the document that asked can ask again: once it goes, no one can. The debugger tells of
+      // that before anything of the document that takes its place, in another process too, whose
+      // frame and session stay the same (**verified** on Linux, Electron 44). Until the window's
+      // world is made, any document of its process that goes may be the one that asked.
+      const goes = ({ session: its, world }: NonNullable<Held["asker"]>) => {
+        switch (method) {
+          case "Target.detachedFromTarget":
+            return Option.getOrNull(decodeDetached(params))?.sessionId === its;
+          case "Runtime.executionContextsCleared":
+            return session === its;
+          case "Runtime.executionContextDestroyed":
+            return (
+              session === its &&
+              (world === null ||
+                Option.getOrNull(decodeUnmade(params))?.executionContextUniqueId === world)
+            );
+          case "Page.frameNavigated":
+            return session === its && world === null;
+          default:
+            return false;
+        }
+      };
+      const gone = askers.filter(({ asker }) => goes(asker));
+      for (const { popup } of gone) popup.asker = null;
+      if (gone.some(({ asker }) => asker.world !== null)) options.changed();
     };
     const navigated = () => closed(ref);
     contents.debugger.on("message", heard);
@@ -202,56 +224,53 @@ export const makePagePopups = (options: {
       if (led || options.allowed(page)) return true;
       const popups = heldBy(page);
       if (popups.length >= MAX_BLOCKED_POPUPS) return false;
+      // One its page meant to write in has nothing to open on its own. A form is not sent again:
+      // only its page could, and the browser would send it with the cookies of the site it goes to.
+      const session =
+        by === null || asked.postBody != null || asked.url === "about:blank" ? null : by.session;
       const popup: Held = {
         id: Buffer.from(SecureRandom.randomBytesUnsafe(12)).toString("base64url"),
-        again: null,
+        url: asked.url,
+        script: asksAgain(asked, by?.noopener === true),
+        asker: session === null ? null : { session, world: null },
       };
       popups.push(popup);
       options.changed();
-      // One its page meant to write in has nothing to open on its own. A form is not sent again:
-      // only its page could, and the browser would send it with the cookies of the site it goes to.
-      if (by === null || asked.postBody != null || asked.url === "about:blank") return false;
+      if (session === null) return false;
       const { debugger: cdp } = page.contents;
-      const { session, noopener } = by;
       const send = (method: string, params: object): Promise<unknown> =>
         cdp.sendCommand(method, params, session === "" ? undefined : session);
       const find = async () => {
         const tree = Option.getOrNull(decodeFrameTree(await send("Page.getFrameTree", {})));
         const frameId = tree === null ? null : askingFrame(tree.frameTree, asked.referrer.url);
-        if (frameId === null) return;
-        const world = decodeWorld(
-          await send("Page.createIsolatedWorld", { frameId, worldName: WORLD }),
-        );
-        if (Option.isNone(world)) return;
-        popup.again = {
-          url: asked.url,
-          session,
-          world: world.value.executionContextId,
-          script: asksAgain(asked, noopener),
-        };
-        options.changed();
+        // Its document went while the page was busy: this tree is of what came after.
+        if (frameId === null || popup.asker === null) return;
+        await send("Page.createIsolatedWorld", { frameId, worldName: worldOf(popup.id) });
       };
       // Its frame went meanwhile, and it stays one no one can ask for.
       find().catch(() => undefined);
       return false;
     },
     blocked: (ref) =>
-      held.get(ref)?.popups.map(({ id, again }) => ({
+      held.get(ref)?.popups.map(({ id, url, asker }) => ({
         id,
-        url: again?.url.slice(0, 8192) ?? "",
+        url: asker === null || asker.world === null ? "" : url.slice(0, 8192),
       })) ?? [],
     take: (ref, id) => {
       const known = held.get(ref);
       const popup = known?.popups.find((each) => each.id === id);
-      if (known === undefined || popup === undefined || popup.again === null) return null;
-      const { session, world, script } = popup.again;
+      if (known === undefined || popup === undefined || popup.asker === null) return null;
+      const { session, world } = popup.asker;
+      if (world === null) return null;
       known.popups.splice(known.popups.indexOf(popup), 1);
       options.changed();
       return () =>
         known.contents.debugger
           .sendCommand(
             "Runtime.evaluate",
-            { expression: script, contextId: world, userGesture: true },
+            // By the world's unique id: a command a busy frame has not answered goes on to the
+            // document that takes its place, where a plain id may be another world's.
+            { expression: popup.script, uniqueContextId: world, userGesture: true },
             session === "" ? undefined : session,
           )
           // Its document went as the person asked.

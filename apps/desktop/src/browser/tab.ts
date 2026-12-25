@@ -82,12 +82,13 @@ const decodeAttached = Schema.decodeUnknownOption(
 );
 const decodeDetached = Schema.decodeUnknownOption(Schema.Struct({ sessionId: Schema.String }));
 /** A window a frame of the page opens, as the debugger tells it, and whether Chromium counts it as someone's doing. */
-const Opens = Schema.Struct({
+const WindowTold = Schema.Struct({
   url: Schema.String,
   userGesture: Schema.Boolean,
   windowFeatures: Schema.Array(Schema.String),
 });
-const decodeOpens = Schema.decodeUnknownOption(Opens);
+type WindowTold = typeof WindowTold.Type;
+const decodeWindowTold = Schema.decodeUnknownOption(WindowTold);
 /** The address a window with none opens at: the debugger names it as the page wrote it. */
 const opensAt = (url: string) => (url === "" ? BLANK_URL : url);
 
@@ -409,8 +410,36 @@ export const takeTab = (options: {
         failedLoad = { url, code, error, unsecured: secureFirst?.unsecured(url) ?? false };
     });
     let automated = options.automated;
-    /** The window each of the page's processes opens now, as its session told it, until it is asked about. */
-    const opens = new Map<string, typeof Opens.Type>();
+    /** The window each of the page's processes opens now, as its session told it. */
+    const opens = new Map<
+      string,
+      {
+        readonly url: string;
+        readonly noopener: boolean;
+        /** Someone's click or key led it, and led no other window yet. */
+        led: boolean;
+      }
+    >();
+    /**
+     * Keeps the window `session` told of until it is asked about, or its process answers a command:
+     * it waits on the ask, so its answer comes after it. A frame that may open none, as an ad's in
+     * a sandbox, tells of one that is never asked about (**verified** on Linux, Electron 44), which
+     * would be taken for the next one at that address, a click's too.
+     */
+    const windowTold = (session: string, { url, userGesture, windowFeatures }: WindowTold) => {
+      const told = {
+        url: opensAt(url),
+        noopener: windowFeatures.includes("noopener"),
+        led: userGesture,
+      };
+      opens.set(session, told);
+      const over = () => {
+        if (opens.get(session) === told) opens.delete(session);
+      };
+      contents.debugger
+        .sendCommand("Runtime.getIsolateId", {}, session === "" ? undefined : session)
+        .then(over, over);
+    };
     /**
      * A bot answers the page's dialog, whose script goes on: a window it opens then is of the
      * answer. Chromium counts it as no one's where the click that led to the dialog is more than
@@ -436,7 +465,7 @@ export const takeTab = (options: {
       personLed,
       botLed,
       windowAsked: ({ url, disposition }) => {
-        const told = [...opens].filter(([, each]) => opensAt(each.url) === opensAt(url));
+        const told = [...opens].filter(([, each]) => each.url === opensAt(url));
         const [first, another] = told;
         // The debugger tells of it before the window is asked for (**verified** on Linux, Electron
         // 44), but for a link opened with the middle button or Ctrl, which opens through the
@@ -450,12 +479,16 @@ export const takeTab = (options: {
         // One answer leads one window, as one click does.
         const answered = answering;
         answering = false;
-        const led = answered || told.every(([, each]) => each.userGesture);
-        // Two processes that open the same address at once: this window may be either's.
-        if (another !== undefined) return { led, by: null };
-        const [session, { windowFeatures }] = first;
+        // Two processes that open the same address at once: this window may be either's, and what
+        // one does by itself does not take the click from the other.
+        if (another !== undefined) {
+          const clicked = told.find(([, each]) => each.led)?.[1];
+          if (clicked !== undefined) clicked.led = false;
+          return { led: answered || clicked !== undefined, by: null };
+        }
+        const [session, { led, noopener }] = first;
         opens.delete(session);
-        return { led, by: { session, noopener: windowFeatures.includes("noopener") } };
+        return { led: answered || led, by: { session, noopener } };
       },
       windowOpens: () => {
         for (const listener of windowListeners) listener();
@@ -561,8 +594,8 @@ export const takeTab = (options: {
         .catch(() => undefined);
     contents.debugger.on("message", (_event, method, params, sessionId) => {
       if (method === "Page.windowOpen") {
-        const told = decodeOpens(params);
-        if (Option.isSome(told)) opens.set(sessionId, told.value);
+        const told = decodeWindowTold(params);
+        if (Option.isSome(told)) windowTold(sessionId, told.value);
       } else if (method === "Target.attachedToTarget") {
         const attached = decodeAttached(params);
         if (Option.isNone(attached) || attached.value.targetInfo.type !== "iframe") return;
