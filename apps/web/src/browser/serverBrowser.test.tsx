@@ -139,11 +139,7 @@ const viewer = () => {
 
 /** The browser, once its code has come: the app fetches it as it first opens. */
 const viewerOpened = async () => {
-  for (let tries = 0; tries < 100; tries++) {
-    const dialog = document.querySelector<HTMLElement>("section[aria-labelledby]");
-    if (dialog !== null) return dialog;
-    await settle();
-  }
+  await act(() => vi.dynamicImportSettled());
   return viewer();
 };
 
