@@ -10,13 +10,16 @@ const alike: Readonly<Record<string, string>> = {
   "Africa/Asmera": "Asmara",
   "Africa/Lagos": "Abuja",
   "Africa/Johannesburg": "Pretoria",
+  "America/Araguaina": "Palmas",
+  "America/Belem": "Macapa",
   "America/Bogota": "Medellin Cali",
   "America/Buenos_Aires": "Rosario",
   "America/Chicago": "Houston Dallas Austin",
   "America/Coral_Harbour": "Atikokan",
-  "America/Fortaleza": "Natal Teresina",
+  "America/Fortaleza": "Natal Teresina Joao Pessoa Sao Luis",
   "America/Godthab": "Nuuk",
   "America/Los_Angeles": "San Francisco San Diego Seattle Las Vegas",
+  "America/Maceio": "Aracaju",
   "America/Mexico_City": "Guadalajara Puebla",
   "America/New_York": "Washington Boston Miami Atlanta Orlando",
   "America/Puerto_Rico": "San Juan",
@@ -145,6 +148,13 @@ const own: Readonly<Record<Language, Readonly<Record<string, string>>>> = {
     "Pacific/Honolulu": "Havaí",
     "Pacific/Tahiti": "Taiti",
   },
+};
+
+/** The short names people type for a country, by its code, in either language. */
+export const countryShortNames: Readonly<Record<string, string>> = {
+  AE: "UAE EAU",
+  GB: "UK Great Britain Grã-Bretanha",
+  US: "USA EUA",
 };
 
 /** The names a zone's cities go by, beside the one in its id. */

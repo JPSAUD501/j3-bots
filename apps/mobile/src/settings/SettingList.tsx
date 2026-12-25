@@ -23,7 +23,7 @@ import { usePresentation } from "../presentation.tsx";
 import { PressScale } from "../press.tsx";
 import { Text } from "../text.tsx";
 import { useChangeSetting } from "./save.ts";
-import { zoneCities } from "./zoneCities.ts";
+import { countryShortNames, zoneCities } from "./zoneCities.ts";
 
 /** A setting whose options are too many for a page: they have a screen, with a search over them. */
 export type ListedSetting = "timeZone" | "voiceLanguage";
@@ -66,9 +66,9 @@ const isTimeZone = Schema.is(TimeZone);
 const countries = new Map(timeZones.map(({ id, country }) => [id, country]));
 
 /**
- * What the language calls each zone, "Brasília Standard Time", and its country,
- * to search by. Asking for all of them is slow, so it is done in the moments
- * the app has nothing else to do; null until then.
+ * What the language calls each zone, "Brasília Standard Time", and what people
+ * call its country, to search by. Asking for all of them is slow, so it is done
+ * in the moments the app has nothing else to do; null until then.
  */
 function useZoneNames(zones: ReadonlyArray<string>): ReadonlyMap<string, string> | null {
   const { i18n, now } = usePresentation();
@@ -87,10 +87,9 @@ function useZoneNames(zones: ReadonlyArray<string>): ReadonlyMap<string, string>
         const zone = left.pop();
         if (zone === undefined) return setRead({ locale, names });
         const country = countries.get(zone) ?? null;
-        names.set(
-          zone,
-          country === null ? nameOf(zone) : `${nameOf(zone)} ${countryNames.of(country) ?? ""}`,
-        );
+        const called =
+          country === null ? [] : [countryNames.of(country), countryShortNames[country]];
+        names.set(zone, [nameOf(zone), ...called].join(" "));
       } while (idle.timeRemaining() > 0);
       next = requestIdleCallback(step);
     };
