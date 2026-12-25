@@ -83,8 +83,6 @@ export function EngineSection({
   connect?: ConnectPlace;
   onOpen: (place: SettingsPlace) => void;
 }) {
-  const i18n = useI18n();
-  const { t } = i18n;
   if (engine === null) {
     return (
       <Section>
@@ -92,30 +90,13 @@ export function EngineSection({
       </Section>
     );
   }
-  const problem = engineProblem(engine, i18n);
   const others = engine.providers.filter((provider) => provider.harness === "other");
   return (
     <Section>
-      {stale && <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>}
-      {problem !== null && (
-        <div className="flex flex-col gap-1">
-          {/* Starting, or downloading, is on its way rather than blocked. */}
-          <p
-            className={cn(
-              "text-sm font-medium tabular-nums",
-              stale
-                ? "text-muted-foreground"
-                : engine.state._tag === "starting"
-                  ? "text-foreground"
-                  : "text-blocked",
-            )}
-          >
-            {problem.title}
-          </p>
-          <p className="text-sm text-muted-foreground">{problem.body}</p>
-        </div>
+      <EngineStanding engine={engine} stale={stale} />
+      {engine.state._tag === "ready" && !stale && (
+        <AccountsChecked engine={engine} actions={actions} />
       )}
-      {problem === null && !stale && <AccountsChecked engine={engine} actions={actions} />}
       <SettingAnchor setting="accounts">
         <AiAccounts
           engine={engine}
@@ -139,6 +120,43 @@ export function EngineSection({
         </ul>
       )}
     </Section>
+  );
+}
+
+/** Why J3 Bots cannot run bots now and what to do, and whether that is only what the server last reported. */
+function EngineStanding({
+  engine,
+  stale,
+}: {
+  readonly engine: EngineStatus;
+  readonly stale: boolean;
+}) {
+  const i18n = useI18n();
+  const problem = engineProblem(engine, i18n);
+  return (
+    <>
+      {stale && (
+        <p className="text-xs text-muted-foreground">{i18n.t("settings.engine.lastKnown")}</p>
+      )}
+      {problem !== null && (
+        <div className="flex flex-col gap-1">
+          {/* Starting, or downloading, is on its way rather than blocked. */}
+          <p
+            className={cn(
+              "text-sm font-medium tabular-nums",
+              stale
+                ? "text-muted-foreground"
+                : engine.state._tag === "starting"
+                  ? "text-foreground"
+                  : "text-blocked",
+            )}
+          >
+            {problem.title}
+          </p>
+          <p className="text-sm text-muted-foreground">{problem.body}</p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -355,15 +373,22 @@ export function AccountsAdvancedPage({ data, intents }: SettingsProps) {
   );
 }
 
-/** Settings → AI accounts → one account: whether bots use it, and what the operator set up of it. */
+/**
+ * Settings → AI accounts → one account: whether bots use it, and what the
+ * operator set up of it. While the engine lists no account, it stays as last
+ * listed (`listedEngine`), with what was typed, and nothing is changed.
+ */
 export function AccountPage({
   providerId,
-  data,
+  listedEngine,
+  data: { engine, engineStale },
   intents,
-}: SettingsProps & { readonly providerId: ProviderId }) {
-  const { t } = useI18n();
-  const entry = setUpAccounts(data.engine).find(({ provider }) => provider.id === providerId);
-  if (entry === undefined) {
+}: SettingsProps & {
+  readonly providerId: ProviderId;
+  readonly listedEngine: EngineStatus | null;
+}) {
+  const entry = setUpAccounts(listedEngine).find(({ provider }) => provider.id === providerId);
+  if (engine === null) {
     return (
       <Section>
         <SkeletonRows />
@@ -372,15 +397,19 @@ export function AccountPage({
   }
   return (
     <>
-      {data.engineStale && (
-        <p className="text-xs text-muted-foreground">{t("settings.engine.lastKnown")}</p>
+      {(engineStale || engine.state._tag !== "ready") && (
+        <Section>
+          <EngineStanding engine={engine} stale={engineStale} />
+        </Section>
       )}
-      <AccountSetup
-        entry={entry}
-        name={aiAccountName(data.engine, entry.account)}
-        readOnly={data.engineStale}
-        actions={intents.providerActions}
-      />
+      {entry !== undefined && (
+        <AccountSetup
+          entry={entry}
+          name={aiAccountName(listedEngine, entry.account)}
+          readOnly={engineStale || engine.state._tag !== "ready"}
+          actions={intents.providerActions}
+        />
+      )}
     </>
   );
 }

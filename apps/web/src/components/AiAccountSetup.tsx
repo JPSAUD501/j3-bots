@@ -146,8 +146,8 @@ function SetUpAccountRow({
 
 /**
  * What the operator sets up of one account: whether bots use it, and its
- * form. While the server is out of reach it stays, with what was typed, and
- * changes nothing (`readOnly`).
+ * form. While the server is out of reach, or the engine is not running, it
+ * stays, with what was typed, and changes nothing (`readOnly`).
  */
 export function AccountSetup({
   entry,
@@ -244,7 +244,7 @@ function AccountForm({
 }: {
   readonly entry: SetUpAccount;
   readonly name: string;
-  /** The server is out of reach: nothing here can be saved, or typed. */
+  /** The server is out of reach, or the engine is not running: nothing here can be saved, or typed. */
   readonly offline: boolean;
   readonly actions: ProviderActions;
   readonly defaultEdits: AccountEdits;

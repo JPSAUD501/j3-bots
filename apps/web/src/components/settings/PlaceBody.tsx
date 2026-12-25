@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
-import type { Secret, Skill } from "@j3-bots/contracts";
+import type { EngineStatus, Secret, Skill } from "@j3-bots/contracts";
 import type { Checkup } from "../secrets/Checkup";
 import type { TailscaleReading } from "../TailscaleReach";
 import { TelegramSettings } from "../telegram/TelegramSettings";
@@ -22,6 +22,8 @@ import { WherePage } from "./Where";
 
 type PlaceProps = SettingsProps & {
   readonly place: SettingsPlace;
+  /** The engine as it last listed the accounts (`useListedEngine`). */
+  readonly listedEngine: EngineStatus | null;
   /** Password Checkup, which its page, the list of secrets and a login opened from either share. */
   readonly checkup: Checkup;
   /** Tailscale, which Settings reads before Devices shows it. */
@@ -58,6 +60,7 @@ function Place({
   place,
   data,
   intents,
+  listedEngine,
   checkup,
   tailscale,
   onRemoveSkill,
@@ -87,7 +90,14 @@ function Place({
         case "advanced":
           return <AccountsAdvancedPage data={data} intents={intents} />;
         case "account":
-          return <AccountPage providerId={place.sub.providerId} data={data} intents={intents} />;
+          return (
+            <AccountPage
+              providerId={place.sub.providerId}
+              listedEngine={listedEngine}
+              data={data}
+              intents={intents}
+            />
+          );
         case undefined:
           return <AccountsPage data={data} intents={intents} />;
       }

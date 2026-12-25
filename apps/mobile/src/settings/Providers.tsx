@@ -19,7 +19,6 @@ import {
   useSettings,
 } from "@j3-bots/client-runtime/react";
 import {
-  engineProblem,
   providerCheckChoices,
   providerCheckText,
   screenAccountChoices,
@@ -28,7 +27,12 @@ import {
 import { useState } from "react";
 import { View } from "react-native";
 import { AiAccountList, useMobileAiConnect } from "../components/AiConnect.tsx";
-import { OwnHarnessLine, ProviderRow, ProviderUpdate } from "../components/Engine.tsx";
+import {
+  EngineStanding,
+  OwnHarnessLine,
+  ProviderRow,
+  ProviderUpdate,
+} from "../components/Engine.tsx";
 import { Quiet, Section, SkeletonRows } from "../components/form.tsx";
 import { useI18n } from "../i18n.ts";
 import { usePresentation } from "../presentation.tsx";
@@ -47,8 +51,6 @@ import { useChangeSetting } from "./save.ts";
  * Disconnected, it is what the server last reported, muted and said to be so.
  */
 export function ProvidersSection() {
-  const i18n = useI18n();
-  const { t } = i18n;
   const status = useEngineStatus();
   const connected = useConnection()._tag === "connected";
   if (status._tag !== "ready") {
@@ -59,29 +61,13 @@ export function ProvidersSection() {
     );
   }
   const { value: engine, stale } = status;
-  const problem = engineProblem(engine, i18n);
   return (
     <>
       <Section>
-        {stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
-        {problem !== null && (
-          <View className="gap-1">
-            {/* Starting, or downloading, is on its way rather than blocked. */}
-            <Text
-              className={`text-sm font-medium tabular-nums ${
-                stale
-                  ? "text-muted-foreground"
-                  : engine.state._tag === "starting"
-                    ? "text-foreground"
-                    : "text-blocked"
-              }`}
-            >
-              {problem.title}
-            </Text>
-            <Quiet>{problem.body}</Quiet>
-          </View>
+        <EngineStanding engine={engine} stale={stale} />
+        {engine.state._tag === "ready" && !stale && connected && (
+          <AccountsChecked engine={engine} />
         )}
-        {problem === null && !stale && connected && <AccountsChecked engine={engine} />}
         <SettingAnchor setting="accounts">
           {canSetUpAccounts(engine) ? (
             <SetUpAccounts engine={engine} stale={stale} />

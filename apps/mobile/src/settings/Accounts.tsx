@@ -9,18 +9,22 @@ import {
   type SetUpAccount,
   setUpAccounts,
 } from "@j3-bots/client-runtime/presentation";
-import { useConnection, useEngineStatus, useJ3Client } from "@j3-bots/client-runtime/react";
+import {
+  useConnection,
+  useEngineStatus,
+  useJ3Client,
+  useListedEngine,
+} from "@j3-bots/client-runtime/react";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
 import type { EngineStatus, ProviderId, SignInHarness } from "@j3-bots/contracts";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { SetUpAccountRow } from "../components/AiConnect.tsx";
-import { OwnHarnessLine, ProviderUpdate } from "../components/Engine.tsx";
+import { EngineStanding, OwnHarnessLine, ProviderUpdate } from "../components/Engine.tsx";
 import {
   DeleteButton,
   Problem,
-  Quiet,
   Section,
   SkeletonRows,
   SwitchRow,
@@ -89,7 +93,9 @@ function AccountRow(props: {
       stale={props.stale}
       settings={
         <View className="border-t border-border pt-1">
-          {wasOff && <AccountSwitch account={props.account} name={name} underStatus />}
+          {wasOff && (
+            <AccountSwitch account={props.account} name={name} readOnly={props.stale} underStatus />
+          )}
           <PlaceRow
             to={{ page: "accounts", sub: { _tag: "account", providerId: provider.id } }}
             label={t("accounts.options", { name })}
@@ -113,15 +119,16 @@ type Asking = "idle" | "asking" | "failed";
 function AccountSwitch({
   account: { provider, setup },
   name,
+  readOnly,
   underStatus = false,
 }: {
   readonly account: SetUpAccount;
   readonly name: string;
+  readonly readOnly: boolean;
   readonly underStatus?: boolean;
 }) {
   const { t } = useI18n();
   const client = useJ3Client();
-  const connected = useConnection()._tag === "connected";
   const notSaved = useNotSaved();
   const [asked, setAsked] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
@@ -132,7 +139,7 @@ function AccountSwitch({
         label={t("accounts.use", { name })}
         {...(underStatus && !on ? {} : { hint: t(on ? "accounts.on" : "accounts.off") })}
         value={on}
-        readOnly={!connected || asked !== null}
+        readOnly={readOnly || asked !== null}
         onChange={(enabled) => {
           setAsked(enabled);
           setFailed(false);
@@ -149,34 +156,50 @@ function AccountSwitch({
   );
 }
 
-/** Settings → AI accounts → one account: whether bots use it, and what the operator set up of it. */
+/**
+ * Settings → AI accounts → one account: whether bots use it, and what the
+ * operator set up of it. While the engine lists no account, it stays as last
+ * listed, with what was typed, and nothing is changed.
+ */
 export function AccountSection({ providerId }: { readonly providerId: ProviderId }) {
-  const { t } = useI18n();
   const status = useEngineStatus();
   const engine = status._tag === "ready" ? status.value : null;
-  const account = setUpAccounts(engine).find(({ provider }) => provider.id === providerId);
+  const listed = useListedEngine(engine);
+  const account = setUpAccounts(listed).find(({ provider }) => provider.id === providerId);
   const navigation = useNavigation<Navigation>();
   // Removed, here or on another device: the page closes, once it is the one in front.
   const inFront = useIsFocused();
-  const closes = engine !== null && account === undefined && inFront;
+  const closes = engine?.state._tag === "ready" && account === undefined && inFront;
   useEffect(() => {
     if (closes) navigation.goBack();
   }, [closes, navigation]);
-  if (engine === null) {
+  if (status._tag !== "ready") {
     return (
       <Section>
         <SkeletonRows />
       </Section>
     );
   }
-  if (account === undefined) return null;
-  const name = aiAccountName(engine, account.account);
+  const { value, stale } = status;
+  const readOnly = stale || value.state._tag !== "ready";
   return (
     <Section>
       <View className="gap-4">
-        {status._tag === "ready" && status.stale && <Quiet>{t("settings.engine.lastKnown")}</Quiet>}
-        <AccountSwitch account={account} name={name} />
-        <AccountForm account={account} name={name} />
+        <EngineStanding engine={value} stale={stale} />
+        {account !== undefined && (
+          <>
+            <AccountSwitch
+              account={account}
+              name={aiAccountName(listed, account.account)}
+              readOnly={readOnly}
+            />
+            <AccountForm
+              account={account}
+              name={aiAccountName(listed, account.account)}
+              offline={readOnly}
+            />
+          </>
+        )}
       </View>
     </Section>
   );
@@ -186,11 +209,19 @@ export function AccountSection({ providerId }: { readonly providerId: ProviderId
  * An account's name, program and launch options, saved together, the folder
  * its sign-in is kept in, and Remove for one the operator added.
  */
-function AccountForm({ account, name }: { readonly account: SetUpAccount; readonly name: string }) {
+function AccountForm({
+  account,
+  name,
+  offline,
+}: {
+  readonly account: SetUpAccount;
+  readonly name: string;
+  /** The server is out of reach, or the engine is not running: nothing here can be saved, or typed. */
+  readonly offline: boolean;
+}) {
   const { t } = useI18n();
   const client = useJ3Client();
   const navigation = useNavigation<Navigation>();
-  const connected = useConnection()._tag === "connected";
   const { provider, setup } = account;
   const [edits, setEdits] = useState<AccountEdits>(noAccountEdits);
   const [saving, setSaving] = useState<Asking>("idle");
@@ -198,7 +229,7 @@ function AccountForm({ account, name }: { readonly account: SetUpAccount; readon
   const notSaved = useNotSaved();
   const patch = accountPatch(provider.name, setup, edits);
   const leave = useDiscardGuard(patch._tag !== "unchanged" && saving !== "asking");
-  const readOnly = !connected || saving === "asking";
+  const readOnly = offline || saving === "asking";
   const fieldError = (field: AccountField, words: string) =>
     patch._tag === "invalid" && patch.fields.has(field) ? words : null;
   const edit = (change: Partial<AccountEdits>) => {
@@ -272,6 +303,7 @@ function AccountForm({ account, name }: { readonly account: SetUpAccount; readon
             title={t("accounts.remove.title", { name })}
             body={t("accounts.remove.body")}
             cancel={t("editBot.cancel")}
+            disabled={offline}
             onDelete={() =>
               client.removeAccount(provider.id).then((result) => {
                 if (result._tag !== "done") return setRemoveFailed(true);
@@ -284,7 +316,7 @@ function AccountForm({ account, name }: { readonly account: SetUpAccount; readon
         <Button
           variant="primary"
           label={saving === "asking" ? t("accounts.saving") : t("accounts.save")}
-          disabled={patch._tag !== "changes" || !connected}
+          disabled={patch._tag !== "changes" || offline}
           held={saving === "asking"}
           onPress={() => {
             if (patch._tag !== "changes") return;

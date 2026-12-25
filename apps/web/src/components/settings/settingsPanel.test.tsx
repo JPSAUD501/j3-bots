@@ -4,12 +4,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import type { ProfileChanges, SettingsChange, SettingsSave } from "@j3-bots/client-runtime";
 import { AiSessionProvider } from "@j3-bots/client-runtime/react";
 import type { SettingsPlace } from "@j3-bots/client-runtime/settings";
+import { type EngineStatus, ProviderId, type ProviderStatus } from "@j3-bots/contracts";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { createTestRoot } from "../../app/testRoot";
 import { useSampleSource } from "../../gallery/sampleSource";
 import type { SettingsAsked } from "./place";
+import type { SettingsData } from "./props";
 import { SettingsPanel } from "./SettingsPanel";
 
 declare global {
@@ -44,13 +46,17 @@ afterEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = undefined;
 });
 
-/** The sample's Settings, opened at `at` as a phone shows it. */
+/** The sample's Settings, opened at `at`, as a phone shows it unless `wide`; `server` is what it says instead. */
 function Panel({
   at,
   profile,
+  server,
+  wide = false,
 }: {
   at: SettingsPlace | null;
   profile?: SettingsSave<ProfileChanges>;
+  server?: (sample: SettingsData) => Partial<SettingsData>;
+  wide?: boolean;
 }) {
   const { data, intents } = useSampleSource();
   const [place, setPlace] = useState<SettingsAsked | null>(at);
@@ -60,6 +66,7 @@ function Panel({
         <SettingsPanel
           data={{
             ...data,
+            ...server?.(data),
             settingsPlace: place,
             settingsSaves:
               profile === undefined ? data.settingsSaves : { ...data.settingsSaves, profile },
@@ -74,7 +81,7 @@ function Panel({
             settingNotSaved: notSaved,
           }}
           titleId="settings"
-          wide={false}
+          wide={wide}
         />
       </Dialog.Root>
     </AiSessionProvider>
@@ -203,5 +210,47 @@ describe("a setting found by the search", () => {
     await click(found('[aria-label="Search results"]'));
     expect(found<HTMLInputElement>('input[type="search"]').value).toBe("filler");
     expect(found('[role="option"]').textContent).toContain("Remove filler words");
+  });
+
+});
+
+describe("an account's page", () => {
+  it("keeps what was typed while the engine starts again, and closes once the account is gone", async () => {
+    const providerId = ProviderId.make("claude-code");
+    const render = (engine: Partial<EngineStatus>) =>
+      act(async () =>
+        root.render(
+          <Panel
+            at={{ page: "accounts", sub: { _tag: "account", providerId } }}
+            server={({ engine: sample }) => ({ engine: sample && { ...sample, ...engine } })}
+          />,
+        ),
+      );
+    const account: ProviderStatus = {
+      id: providerId,
+      name: "Claude Code",
+      harness: "claude-code",
+      status: { _tag: "ready" },
+      models: [],
+      usage: [],
+      setup: {
+        enabled: true,
+        added: false,
+        binaryPath: null,
+        launchArguments: "",
+        home: "/home/ana/.j3-bots/providers/claude-code",
+      },
+    };
+    const name = () => found<HTMLInputElement>("form input");
+    await render({ providers: [account] });
+    await type(name(), "Work");
+    await render({ state: { _tag: "starting" }, providers: [] });
+    expect(name().value).toBe("Work");
+    expect(name().readOnly).toBe(true);
+    await render({ providers: [account] });
+    expect(name().value).toBe("Work");
+    expect(name().readOnly).toBe(false);
+    await render({ providers: [] });
+    expect(heading().textContent).toBe("AI accounts");
   });
 });

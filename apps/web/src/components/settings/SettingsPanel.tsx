@@ -20,6 +20,7 @@ import {
   settingsEntries,
   type SettingsEntry,
 } from "@j3-bots/client-runtime/settings/search";
+import { useListedEngine } from "@j3-bots/client-runtime/react";
 import { settingsTerms } from "@j3-bots/client-runtime/settings/terms";
 import { type WebSettingId, webSettings } from "@j3-bots/client-runtime/settings/web";
 import { aiAccountName } from "@j3-bots/client-runtime/wording";
@@ -119,7 +120,8 @@ const placeOffered = (
     switch (sub._tag) {
       case "account":
         return (
-          engine === null || setUpAccounts(engine).some((e) => e.provider.id === sub.providerId)
+          engine?.state._tag !== "ready" ||
+          setUpAccounts(engine).some((e) => e.provider.id === sub.providerId)
         );
       case "connector":
         return connectors === null || connectors.some(({ id }) => id === sub.connectorId);
@@ -244,7 +246,9 @@ export function SettingsPanel({
   );
   const groups = offeredPages(offered);
   const asked = data.settingsPlace;
-  const opened = asked === null ? null : placeOffered(asked, offered, data);
+  // The accounts as the engine last listed them, so what is open about one stays.
+  const known = { ...data, engine: useListedEngine(data.engine) };
+  const opened = asked === null ? null : placeOffered(asked, offered, known);
   // Asked for at a place that is not offered, it is not brought into view.
   const setting = asked !== null && opened === asked ? asked.setting : undefined;
   const found = useMemo(
@@ -312,7 +316,7 @@ export function SettingsPanel({
     shown === null || (above === null && wide)
       ? null
       : {
-          name: above === null ? null : (placeWords(above, data, offered, i18n)?.title ?? null),
+          name: above === null ? null : (placeWords(above, known, offered, i18n)?.title ?? null),
           go: () => intents.showSettingsPlace(above),
         };
   const backLabel =
@@ -411,7 +415,7 @@ export function SettingsPanel({
             >
               <Part>
                 <PlaceView
-                  words={placeWords(shown, data, offered, i18n)}
+                  words={placeWords(shown, known, offered, i18n)}
                   heading={heading}
                   back={
                     wide &&
@@ -433,6 +437,7 @@ export function SettingsPanel({
                     place={shown}
                     data={data}
                     intents={intents}
+                    listedEngine={known.engine}
                     checkup={checkup}
                     tailscale={tailscale}
                     onRemoveSkill={setRemovingSkill}

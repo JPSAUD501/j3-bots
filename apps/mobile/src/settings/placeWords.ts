@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { aiAccountNames, setUpAccounts } from "@j3-bots/client-runtime/presentation";
-import { useEngineStatus } from "@j3-bots/client-runtime/react";
+import { useEngineStatus, useListedEngine } from "@j3-bots/client-runtime/react";
 import {
   isNamedSubPage,
   type SettingsPlace,
@@ -17,8 +17,8 @@ export function usePlaceWords({ page, sub }: SettingsPlace): {
 } {
   const i18n = useI18n();
   const status = useEngineStatus();
+  const engine = useListedEngine(status._tag === "ready" ? status.value : null);
   if (sub !== null && isNamedSubPage(sub)) return settingsSubPageWords(sub._tag, i18n);
-  const engine = status._tag === "ready" ? status.value : null;
   const entry =
     sub?._tag === "account"
       ? setUpAccounts(engine).find(({ provider }) => provider.id === sub.providerId)
