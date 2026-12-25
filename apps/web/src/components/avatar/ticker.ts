@@ -18,7 +18,8 @@ import { pointerNear, type AvatarNear } from "@j3-bots/design-tokens";
  *   form;
  * - while something holds the avatars (`holdAvatars`), as a conversation
  *   opening, none steps: each shows its still form, and a new state still
- *   draws, so the page's frames go to what it is busy with.
+ *   draws, so the page's frames go to what it is busy with. Only one that
+ *   shows what they are held for goes on (`throughHolds`).
  *
  * Each frame first reads what it must of the layout, then writes, so drawing
  * never forces a layout. What it reads are the avatars' boxes, only while a
@@ -58,6 +59,11 @@ export interface Animated {
    * those that only idle, whatever its size.
    */
   readonly urgent?: () => boolean;
+  /**
+   * It goes on while the avatars are held: it is itself the motion they are
+   * held for, as the eye that becomes another bot's as its conversation opens.
+   */
+  readonly throughHolds?: boolean;
 }
 
 /** An avatar on the loop, as its owner drives it. */
@@ -217,9 +223,16 @@ function loop(now: number) {
   frame++;
 
   // Which avatars move this frame: visible, allowed to, those asked to do something first, then
-  // the largest, up to the cap. Under reduced motion, only those that rest; while held, none.
-  const candidates = (holds > 0 ? [] : [...entries])
-    .filter((e) => e.visible && e.avatar.moving() && (!reduced || e.avatar.rest !== undefined))
+  // the largest, up to the cap. Under reduced motion, only those that rest; while held, only
+  // those that go through it.
+  const candidates = [...entries]
+    .filter(
+      ({ visible, avatar }) =>
+        visible &&
+        (holds === 0 || avatar.throughHolds === true) &&
+        avatar.moving() &&
+        (!reduced || avatar.rest !== undefined),
+    )
     .map((entry) => ({ entry, urgent: entry.avatar.urgent?.() === true }));
   candidates.sort(
     (a, b) =>
@@ -369,7 +382,8 @@ export const nudge = wake;
 /**
  * Keeps every avatar still until the returned release is called: on the next
  * frame each one that was moving shows its still form, and none steps again
- * until every hold is released. What travels on its springs (`drive`) goes on.
+ * until every hold is released. What travels on its springs (`drive`), and
+ * what the hold is for (`throughHolds`), goes on.
  */
 export function holdAvatars(): () => void {
   holds++;

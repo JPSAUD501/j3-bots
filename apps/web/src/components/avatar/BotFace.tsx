@@ -21,17 +21,23 @@ export function UnreadDot() {
  * status and what is unread, in dots on the face. What holds it is `relative`
  * and says the same in words. A small face among others has room for `oneMark`
  * of these: what waits for the person first, then what is unread, then work,
- * and never the primary bot's star, which is no state.
+ * and never the primary bot's star, which is no state. `bare`, it has none:
+ * what it stands in says it all.
  */
 export function BotFace({
   item,
   size,
   oneMark = false,
+  bare = false,
+  cutout = false,
   ref,
 }: {
   readonly item: BotItem;
   readonly size: number;
   readonly oneMark?: boolean;
+  readonly bare?: boolean;
+  /** Stands clear of what it is on (`BotAvatar`). */
+  readonly cutout?: boolean;
   readonly ref?: Ref<AvatarHandle>;
 }) {
   const { bot, unread, lastEntry } = item;
@@ -39,16 +45,17 @@ export function BotFace({
   const state = cardStatus(bot);
   const waits = state !== "free" && state !== "working";
   // An idle bot's face already says it with its own light, as its row does.
-  const dot = unread && bot.state._tag !== "idle" && !(oneMark && waits);
-  const status = state === "free" || (oneMark && dot) ? null : state;
+  const dot = !bare && unread && bot.state._tag !== "idle" && !(oneMark && waits);
+  const status = bare || state === "free" || (oneMark && dot) ? null : state;
   return (
     <>
-      <AvatarMarks primary={bot.primary && !oneMark} status={status} size={size}>
+      <AvatarMarks primary={bot.primary && !oneMark && !bare} status={status} size={size}>
         <LiveBotAvatar
           bot={bot}
           unread={unread}
           lastEntry={lastEntry}
           size={size}
+          cutout={cutout}
           {...(ref === undefined ? {} : { ref })}
         />
       </AvatarMarks>

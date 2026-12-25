@@ -64,8 +64,9 @@ interface BotStripProps {
 /**
  * The person's bots by their faces, on the color of the one quick access talks
  * to, each in its state as in the list folded to faces: a press talks to that
- * one. The chosen one is the head they stand in, so its place here is empty
- * until another is chosen, and no face ever moves. ← and → move between them,
+ * one. The chosen one is the head they stand in: here it keeps its place, and
+ * its face goes quiet, without the white edge that parts the others from the
+ * head, or a mark of its own. No face ever moves. ← and → move between them,
  * Home and End to the ends, and Enter chooses. Those that do not fit are in
  * the list behind the last button.
  */
@@ -173,23 +174,19 @@ function StripFace({ item, chosen, controls, ...props }: StripFaceProps) {
         noDrag,
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute size-6 rounded-pill bg-(--skin-soft) transition-[opacity,scale] duration-(--duration-slide) ease-slide",
-          !chosen && "scale-50 opacity-0",
-        )}
-      />
-      {/* Always the light face: it lies on a bot's color, which has no theme. */}
+      {/*
+       * Always the light face: it lies on a bot's color, which has no theme.
+       * White parts every bot's color from every other.
+       */}
       <span
         className={cn(
-          "light sticker relative inline-flex transition-[opacity,scale,translate] [--avatar-cutout:#fff] motion-reduce:transition-opacity",
+          "light edge-passes relative inline-flex",
           chosen
-            ? "-translate-y-3 scale-60 opacity-0 duration-(--duration-slide) ease-slide motion-reduce:translate-y-0 motion-reduce:scale-100"
-            : "duration-(--duration-pop) ease-pop",
+            ? "[--avatar-cutout:var(--skin-soft)] [--avatar-rim:var(--skin-soft)]"
+            : "[--avatar-cutout:#fff]",
         )}
       >
-        <BotFace item={item} size={FACE} oneMark />
+        <BotFace item={item} size={FACE} oneMark bare={chosen} cutout />
       </span>
       <span className="sr-only">
         {item.bot.profile.name}, {rosterLine(item, ctx).text}

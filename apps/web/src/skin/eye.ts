@@ -74,6 +74,8 @@ export interface Gaze {
 }
 
 const KEYS = ["x", "y", "lid", "turned", "pupil", "smile"] as const;
+/** What does not show while it is shut. */
+const UNDER_LID = ["x", "y", "turned", "pupil"] as const;
 
 /** The eye as it goes from one mood to the next, for as long as it shows. */
 export const makeEye = (first: Mood) => {
@@ -82,6 +84,8 @@ export const makeEye = (first: Mood) => {
   let spent = 0;
   let blinks = 2.4;
   let blinked = 0;
+  /** The mood it opens in, while it is shut for another bot. */
+  let opensIn: Mood | null = null;
   const states = new Map<(typeof KEYS)[number], SpringState>(
     KEYS.map((key) => [key, { x: LOOKS[first][key], v: 0 }]),
   );
@@ -98,21 +102,32 @@ export const makeEye = (first: Mood) => {
   };
   return {
     feel: (next: Mood) => {
-      if (next === mood) return;
-      mood = next;
-      spent = 0;
+      if (opensIn !== null) opensIn = next;
+      else if (next !== mood) {
+        mood = next;
+        spent = 0;
+      }
     },
-    /** It shuts and opens again, now: another bot looks out of it. */
-    blink: () => {
+    /** Another bot looks out of it: it shuts as it is, and opens in `next`. */
+    become: (next: Mood) => {
       blinks = 0;
+      opensIn = next;
     },
     /** It `seconds` later, with the person this `loud`, from 0 to 1, and their pointer at `gaze`. */
     step: (seconds: number, loud: number, gaze: Gaze | null): EyeLook => {
+      /** Shut, it takes the other bot's look. */
+      let unseen = false;
       spent += seconds;
       blinks -= seconds;
       if (blinks < -BLINK) {
         blinked += 1;
         blinks = OPEN_FOR[blinked % OPEN_FOR.length] ?? 0;
+        if (opensIn !== null) {
+          mood = opensIn;
+          opensIn = null;
+          spent = 0;
+          unseen = true;
+        }
       }
       const look = LOOKS[mood];
       const stays = SCANS[mood];
@@ -123,7 +138,10 @@ export const makeEye = (first: Mood) => {
         ...at,
         lid: blinks < 0 ? 1 : look.lid,
         pupil: look.pupil + WIDENS * loud,
+        // A smile has no lid to shut: it goes as the lid comes down.
+        smile: opensIn === null ? look.smile : 0,
       };
+      if (unseen) for (const key of UNDER_LID) states.set(key, { x: to[key], v: 0 });
       for (const key of KEYS) {
         const { frequency, damping } = key === "lid" ? LID_SPRING : SPRING;
         const from = states.get(key) ?? { x: to[key], v: 0 };
@@ -133,6 +151,8 @@ export const makeEye = (first: Mood) => {
     },
     /** It at rest in its mood, where nothing moves. */
     still: (loud: number): EyeLook => {
+      mood = opensIn ?? mood;
+      opensIn = null;
       const look = LOOKS[mood];
       for (const key of KEYS) states.set(key, { x: look[key], v: 0 });
       return { ...look, pupil: look.pupil + WIDENS * loud };

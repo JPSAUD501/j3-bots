@@ -91,9 +91,11 @@ const source = (
 function Harness({
   initial,
   dictation,
+  away = false,
 }: {
   initial: string;
   dictation: DictationSource | undefined;
+  away?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   const [mentions, setMentions] = useState<ReadonlyArray<DraftMention>>([]);
@@ -113,6 +115,7 @@ function Harness({
       }}
       onSend={() => told.sent.push(true)}
       dictation={dictation}
+      away={away}
     />
   );
 }
@@ -237,15 +240,29 @@ describe("dictation in the composer", () => {
     expect(told.values).toEqual([]);
   });
 
-  it("cancels a dictation and lets the microphone go once dictation is no longer offered, as in a window put away", async () => {
-    render("Dear Ana, thanks.", 9);
+  it.each([
+    { once: "dictation is no longer offered", offered: false, away: false },
+    { once: "the composer is put away", offered: true, away: true },
+  ])("cancels a dictation and lets the microphone go once $once", async ({ offered, away }) => {
+    const dictation = source();
+    render("Dear Ana, thanks.", 9, dictation);
     await press();
     hear({ _tag: "listening" });
-    act(() => root.render(<Harness initial="Dear Ana, thanks." dictation={undefined} />));
+    act(() =>
+      root.render(
+        <Harness
+          initial="Dear Ana, thanks."
+          dictation={offered ? dictation : undefined}
+          away={away}
+        />,
+      ),
+    );
 
     expect(playing().cancelled).toBe(true);
     expect(told.microphonesStopped).toBe(1);
     expect(told.values).toEqual([]);
+    // Put away, it stands as it did until it is out of sight.
+    expect(microphoneButton() !== null).toBe(offered);
   });
 
   it("says inside the composer why the service gave no words, with Set up when Settings fixes it", async () => {

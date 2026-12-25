@@ -217,6 +217,8 @@ interface ComposerProps {
   readonly onSend: () => void;
   /** Dictation, where the server offers it: a microphone beside Send. */
   readonly dictation?: DictationSource | undefined;
+  /** It is put away, as with the window it is in: it hears nothing, and looks as it did. */
+  readonly away?: boolean;
   /**
    * Text the operator wrote here was replaced in another tab, and can come
    * back. `revision` changes whenever newer text is replaced, which is
@@ -459,6 +461,7 @@ export function Composer({
   addMenuOpen = false,
   onSend,
   dictation: dictationSource,
+  away = false,
   replaced,
   inputRef,
   mentionable,
@@ -483,6 +486,7 @@ export function Composer({
   const settled = !sending && !loading && unread === undefined && paused === null;
   const dictation = useDictation({
     source: dictationSource,
+    away,
     draftKey,
     value,
     mentions,

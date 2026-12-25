@@ -7115,6 +7115,12 @@ function UsageGallerySection() {
   );
 }
 
+/** A bot whose AI the person has to sign in to again. */
+const signedOut = {
+  ...team.bots.ledger,
+  state: { _tag: "blocked", failure: "permission-error", retryAt: null },
+} satisfies Bot;
+
 /** A bot just created: its first turn has started and nothing is in its conversation yet. */
 const speakingFirst = {
   ...team.bots.moss,
@@ -8937,6 +8943,7 @@ function BotHeadsFrame({ label }: { label: string }) {
   const source = useSampleSource();
   const [writing, setWriting] = useState(false);
   const nowhere = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
   const listed = listedBots(source.data.roster ?? [], null, null);
   const bots = botColors.flatMap((color, index): ReadonlyArray<BotItem> => {
     const item = listed[index % listed.length];
@@ -8954,6 +8961,7 @@ function BotHeadsFrame({ label }: { label: string }) {
               <BotHead
                 item={item}
                 shown
+                leaving={leaving}
                 writing={writing}
                 onOpenConversation={nothing}
                 onClose={nothing}
@@ -9041,6 +9049,11 @@ function QuickAccessSection() {
         <QuickAccessFrame
           label="A bot waiting on an approval: the card is the conversation's own"
           botId={ids.atlas}
+        />
+        <QuickAccessFrame
+          label="A bot stopped by what only the person can fix: its head says it whole"
+          botId={ids.ledger}
+          bot={signedOut}
         />
         <QuickAccessFrame label="A bot at rest, with nothing said yet" botId={ids.moss} />
         <QuickAccessFrame

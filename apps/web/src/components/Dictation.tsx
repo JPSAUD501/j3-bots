@@ -149,6 +149,7 @@ const levelFeed = () => {
  */
 export function useDictation({
   source,
+  away,
   draftKey,
   value,
   mentions,
@@ -158,6 +159,8 @@ export function useDictation({
   onValueChange,
 }: {
   readonly source: DictationSource | undefined;
+  /** The composer is put away: it hears nothing. */
+  readonly away: boolean;
   readonly draftKey: string;
   readonly value: string;
   readonly mentions: ReadonlyArray<DraftMention>;
@@ -219,7 +222,7 @@ export function useDictation({
   };
 
   const start = () => {
-    if (source === undefined || current.current !== null || !available) return;
+    if (source === undefined || away || current.current !== null || !available) return;
     setProblem(null);
     if (source.reach._tag === "blocked") {
       const { block } = source.reach;
@@ -356,12 +359,12 @@ export function useDictation({
   });
   useEffect(() => () => left(draftKey), [draftKey]);
 
-  // Dictation no longer offered, as in a window put away, cancels one under way.
-  const offered = source !== undefined;
+  // Dictation no longer offered, or a composer put away, cancels one under way.
+  const hears = source !== undefined && !away;
   const withdrawn = useEffectEvent(() => cancel());
   useEffect(() => {
-    if (!offered) withdrawn();
-  }, [offered]);
+    if (!hears) withdrawn();
+  }, [hears]);
 
   // The caret goes where it was, moved along with the words, once the field shows them.
   useLayoutEffect(() => {

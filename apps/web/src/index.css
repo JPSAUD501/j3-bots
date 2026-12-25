@@ -457,13 +457,13 @@
   transition-timing-function: var(--ease-slide);
 }
 
-/*
- * A face on another bot's color, edged in white as a sticker is: white parts
- * every bot's color from every other.
- */
-@utility sticker {
-  filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff)
-    drop-shadow(0 -1px 0 #fff);
+/* A face on a bot's color, whose edge and rim pass from one color to another. */
+@utility edge-passes {
+  & [data-part="body"] > * {
+    transition-property: stroke, fill;
+    transition-duration: var(--duration-slide);
+    transition-timing-function: var(--ease-slide);
+  }
 }
 
 /* Headings and names set in the display face: bold and tight. */
@@ -1886,6 +1886,12 @@
   [data-arrival="calm"] {
     animation-duration: var(--duration-state) !important;
   }
+
+  /* So does a color that passes. */
+  .skin-passes,
+  .edge-passes [data-part="body"] > * {
+    transition-duration: var(--duration-state) !important;
+  }
 }
 
 /*
@@ -1956,7 +1962,10 @@ html[data-quick="clear"] [data-base-ui-portal] > * {
   pointer-events: auto;
 }
 
-/* What opens over the card takes the mouse where the card's top moves the window. */
+/*
+ * Whatever opens over the card takes the pointer from the head under it,
+ * which the system drags the window by.
+ */
 html[data-quick] [data-base-ui-portal] > * {
   -webkit-app-region: no-drag;
 }
@@ -1969,16 +1978,23 @@ html[data-quick][data-quick-out] [data-base-ui-portal] {
 /* Under reduced motion it comes and goes as a whole, with no travel (`.crossfade` keeps its time). */
 @media (prefers-reduced-motion: reduce) {
   .quick-access[data-shown="true"] {
-    animation: quick-fade var(--duration-state) var(--ease-out) backwards;
+    animation: quick-fade-in var(--duration-state) var(--ease-out) backwards;
   }
 
   .quick-access[data-shown="false"] {
-    animation: quick-fade var(--duration-state) var(--ease-out) reverse forwards;
+    animation: quick-fade-out var(--duration-state) var(--ease-out) forwards;
   }
 }
 
-@keyframes quick-fade {
+/* Each under a name of its own: the same animation, turned round, would not start again. */
+@keyframes quick-fade-in {
   from {
+    opacity: 0;
+  }
+}
+
+@keyframes quick-fade-out {
+  to {
     opacity: 0;
   }
 }

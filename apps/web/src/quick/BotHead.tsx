@@ -4,7 +4,7 @@ import { presenceLine } from "@j3-bots/client-runtime/wording";
 import type { Bot } from "@j3-bots/contracts";
 import { botSkin, resolveAvatar } from "@j3-bots/design-tokens";
 import { ArrowUpRightIcon, XIcon } from "lucide-react";
-import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useI18n, usePresentation } from "../app/context";
 import { useOffline } from "../components/avatar/mood";
 import { animate, type Running } from "../components/avatar/ticker";
@@ -42,15 +42,17 @@ const moodOf = ({ state }: Bot, finished: boolean, writing: boolean): Mood => {
 const busyOf = ({ id, state }: Bot): string =>
   `${id} ${state._tag === "thinking" || state._tag === "working" ? "busy" : state._tag}`;
 
-/** The bot's one eye, on the page's one frame loop for as long as quick access shows. */
+/** The bot's one eye, on the page's one frame loop until quick access has left. */
 function HeadEye({
   bot,
   mood,
   shown,
+  leaving,
 }: {
   readonly bot: Bot;
   readonly mood: Mood;
   readonly shown: boolean;
+  readonly leaving: RefObject<boolean>;
 }) {
   const eye = useRef<EyeHandle>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -71,11 +73,17 @@ function HeadEye({
     const forget = () => {
       gaze = null;
     };
-    const still = () => eye.current?.draw(face.still(0));
+    const inSight = () => showing.current || leaving.current;
+    const still = () => {
+      // Out of sight, it stands as it will be found.
+      if (!inSight()) face.feel("opening");
+      eye.current?.draw(face.still(0));
+    };
     const loop = animate({
       size: Number.POSITIVE_INFINITY,
       measure: null,
-      moving: () => showing.current,
+      moving: inSight,
+      throughHolds: true,
       step: (seconds) => eye.current?.draw(face.step(seconds, 0, gaze)),
       rest: still,
       still,
@@ -89,12 +97,12 @@ function HeadEye({
       window.removeEventListener("pointermove", look);
       document.documentElement.removeEventListener("pointerleave", forget);
     };
-  }, [face]);
+  }, [face, leaving]);
   useLayoutEffect(() => {
-    if (lastBot.current !== bot.id) face.blink();
+    if (shown && showing.current && lastBot.current !== bot.id) face.become(mood);
+    else face.feel(mood);
     lastBot.current = bot.id;
     showing.current = shown;
-    face.feel(shown ? mood : "opening");
     running.current?.restate();
   }, [face, bot.id, mood, shown]);
   return (
@@ -105,18 +113,61 @@ function HeadEye({
 }
 
 /**
+ * What the bot does, under its name: its room folds and unfolds as it comes,
+ * goes or takes more lines, so the name travels to its place instead of
+ * jumping there. What the bot is stuck on, or waits for, is said `whole`.
+ */
+function HeadLine({ text, whole }: { readonly text: string; readonly whole: boolean }) {
+  const room = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = measure.current;
+    if (element === null) return;
+    const fit = () => {
+      if (room.current !== null) room.current.style.height = `${element.offsetHeight}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={room}
+      className="relative flex items-start overflow-hidden text-xs leading-tight transition-[height] duration-(--duration-slide) ease-slide"
+    >
+      <span
+        ref={measure}
+        aria-hidden
+        className={cn(
+          "invisible absolute inset-x-0 top-0",
+          whole ? "line-clamp-3 text-balance" : "truncate",
+        )}
+      >
+        {text}
+      </span>
+      <SwapText text={text} wraps={whole} />
+    </div>
+  );
+}
+
+/**
  * Quick access's head: the bot it talks to, as Helping Hand's bar is the bot.
  * Its color, its eye, its name and one line of what it does; the buttons; and,
  * where there are others to turn to, their faces under it (`children`). One
  * bot becomes another in place: the color passes, the eye blinks into the
  * other's state and the words change, from wherever they were on the way.
  *
- * It is the window's handle: the system drags the window by it.
+ * In its place (`data-in-place`), it is the window's handle: the system drags
+ * the window by it. Not on its way there: the system's drag area stays where a
+ * layout last had it, and a move that lays nothing out leaves it behind
+ * (seen on Electron 44).
  */
 export function BotHead({
   ref,
   item,
   shown,
+  leaving,
   writing,
   onOpenConversation,
   onClose,
@@ -125,6 +176,8 @@ export function BotHead({
   readonly ref?: Ref<HTMLElement>;
   readonly item: BotItem;
   readonly shown: boolean;
+  /** Whether it is on its way out, still in sight. */
+  readonly leaving: RefObject<boolean>;
   /** The person has something written to it. */
   readonly writing: boolean;
   readonly onOpenConversation: () => void;
@@ -136,22 +189,30 @@ export function BotHead({
   const { bot } = item;
   const offline = useOffline();
   const finished = useFinished(busyOf(bot), `${bot.id} busy`, `${bot.id} idle`);
-  const line = (offline ? null : presenceLine(bot, ctx)?.text) ?? bot.profile.title;
+  const doing = offline ? null : presenceLine(bot, ctx);
   // The page's own color scheme changes nothing here, so neither does its theme.
   const skin = botSkin(resolveAvatar(bot.profile.avatar).color);
   return (
     <header
       ref={ref}
       style={skinColors(skin)}
-      className="skin-passes relative z-10 shrink-0 bg-(--skin-fill) select-none [-webkit-app-region:drag]"
+      className="skin-passes relative z-10 shrink-0 bg-(--skin-fill) select-none data-in-place:[-webkit-app-region:drag]"
     >
-      <div className="flex min-h-13 items-center gap-2.5 ps-3 pe-2.5">
-        <HeadEye bot={bot} mood={offline ? "deaf" : moodOf(bot, finished, writing)} shown={shown} />
+      <div className="flex min-h-13 items-center gap-2.5 py-1.5 ps-3 pe-2.5">
+        <HeadEye
+          bot={bot}
+          mood={offline ? "deaf" : moodOf(bot, finished, writing)}
+          shown={shown}
+          leaving={leaving}
+        />
         <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="flex min-w-0 text-sm font-semibold">
+          <h1 className="flex min-w-0 text-sm leading-tight font-semibold">
             <SwapText text={bot.profile.name} />
           </h1>
-          {line !== "" && <SwapText text={line} className="text-xs" />}
+          <HeadLine
+            text={doing?.text ?? bot.profile.title}
+            whole={doing !== null && doing.tone !== "default"}
+          />
         </div>
         <span className="flex shrink-0 items-center gap-1">
           <Round

@@ -4,6 +4,7 @@ import type { BotId, EntryId, PairBotIds, RoomId } from "@j3-bots/contracts";
 import type { ShellCommand } from "@j3-bots/desktop-bridge";
 import {
   type ReactNode,
+  type RefObject,
   useEffect,
   useEffectEvent,
   useId,
@@ -12,6 +13,7 @@ import {
   useState,
 } from "react";
 import { botStop, offeredReply } from "@j3-bots/client-runtime/presentation";
+import { botSkin, floating, resolveAvatar } from "@j3-bots/design-tokens";
 import { RosterProvider, useI18n } from "../app/context";
 import { AvatarConnection } from "../components/avatar/mood";
 import { type BotCardIntents, BotCardProvider } from "../components/BotCard";
@@ -27,7 +29,7 @@ import { sprung, type Sprung } from "../lib/sprung";
 import { useFirstMessage } from "../shell/firstMessage";
 import type { ShellData, ShellIntents } from "../shell/data";
 import { shellShortcuts } from "../shell/shortcuts";
-import { floats } from "../skin/skin";
+import { skinColors } from "../skin/skin";
 import { BotHead } from "./BotHead";
 import { botBeside } from "./bots";
 import { BotStrip } from "./BotStrip";
@@ -142,6 +144,8 @@ const FACES_FROM = 0.6;
 /** How long after the card sets off the faces pop in, and the card after the faces on the way out, in ms. */
 const FACES_AFTER = 120;
 
+const tall = ({ current }: RefObject<HTMLElement | null>) => current?.offsetHeight ?? 0;
+
 const between = (value: number) => Math.max(0, Math.min(1, value));
 
 /**
@@ -158,11 +162,11 @@ const between = (value: number) => Math.max(0, Math.min(1, value));
  * was in, and so do the card and its way in, which never replays.
  *
  * The card opens from its foot: the head is on the composer and rises to its
- * place, uncovering the conversation, which is where it will be from the first
- * frame. It goes out the way it came. Each part travels on its spring from
- * wherever it is, so asking for it again mid-way turns it around. Under
- * reduced motion it fades. The composer stands still, with the cursor in it
- * from the first frame.
+ * place, uncovering the conversation, which is laid out once, where it will be
+ * from the first frame. It goes out the way it came. Each part travels on its
+ * spring from wherever it is, so asking for it again mid-way turns it around.
+ * Under reduced motion it fades. The composer stands still, with the cursor in
+ * it from the first frame.
  */
 export function QuickAccess({
   bots,
@@ -193,6 +197,9 @@ export function QuickAccess({
   const mentionable = mentionChoicesOf(target, roster, data.conversationMentions);
   const addressing = addressingOf(target, data.draft(target), roster, mentionable);
   const composerRef = useRef<HTMLDivElement>(null);
+  /** The card with its shadow. */
+  const wholeRef = useRef<HTMLDivElement>(null);
+  const shapeRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const headRef = useRef<HTMLElement>(null);
   const facesRef = useRef<HTMLDivElement>(null);
@@ -224,13 +231,17 @@ export function QuickAccess({
   const way = useRef(0);
   useLayoutEffect(() => {
     const draw = ({ card, faces }: Readonly<Record<"card" | "faces", number>>) => {
-      const cardElement = cardRef.current;
+      const whole = wholeRef.current;
       const head = headRef.current;
-      if (cardElement === null || head === null) return;
+      if (whole === null || head === null) return;
       const down = (1 - between(card)) * way.current;
-      cardElement.style.opacity = String(between(card * 5));
-      cardElement.style.top = `${down}px`;
-      head.style.translate = `0 ${down}px`;
+      whole.style.opacity = String(between(card * 5));
+      const clip = `inset(${down.toFixed(2)}px 0 0 round var(--quick-corner))`;
+      for (const { current } of [shapeRef, cardRef]) {
+        if (current !== null) current.style.clipPath = clip;
+      }
+      head.style.translate = `0 ${down.toFixed(2)}px`;
+      head.toggleAttribute("data-in-place", down === 0);
       if (facesRef.current !== null) {
         facesRef.current.style.opacity = String(between(faces * 1.6));
         facesRef.current.style.scale = String(FACES_FROM + (1 - FACES_FROM) * Math.max(0, faces));
@@ -252,25 +263,26 @@ export function QuickAccess({
   useEffect(() => {
     const springs = motion.current;
     if (springs === null) return;
+    const { card } = springs.now();
+    /** Only with the card at either end of its way, where another length moves nothing. */
+    const measureWay = () => {
+      way.current = Math.max(0, tall(cardRef) - tall(headRef) - tall(footRef));
+    };
     if (reducedMotion()) {
       // No travel: it is in place at once, and the whole of it fades in and
       // out (index.css), which ends its way out.
-      leaving.current = false;
+      leaving.current = !shown && card > 0;
       if (shown) springs.jump({ card: 1, faces: 1 });
       return;
     }
+    leaving.current = !shown;
     if (shown) {
-      leaving.current = false;
-      if (springs.now().card < 0.02) {
-        const whole = cardRef.current?.parentElement?.offsetHeight ?? 0;
-        const head = headRef.current?.offsetHeight ?? 0;
-        const foot = footRef.current?.offsetHeight ?? 0;
-        way.current = Math.max(0, whole - head - foot);
-      }
+      if (card < 0.02) measureWay();
       springs.to({ card: 1 }, { spring: "slide" });
       springs.to({ faces: 1 }, { spring: "pop", delay: FACES_AFTER });
     } else {
-      leaving.current = true;
+      // What the person wrote made the composer taller: the head goes down to it as it is now.
+      if (card > 0.98) measureWay();
       springs.to({ faces: 0 }, { spring: "slide" });
       springs.to({ card: 0 }, { spring: "slide", delay: FACES_AFTER / 2 });
     }
@@ -378,7 +390,6 @@ export function QuickAccess({
             onAnimationEnd={(event) => {
               if (event.target !== event.currentTarget || shown) return;
               motion.current?.jump({ card: 0, faces: 0 });
-              onLeft();
             }}
             // A file dropped anywhere on it is attached; one dropped beside the card goes nowhere.
             onDragOver={(event) => {
@@ -397,97 +408,107 @@ export function QuickAccess({
             className={cn(
               "quick-access crossfade fixed inset-0 text-foreground",
               // Room around the card for its rounded corners and its shadow.
-              !solid && "px-7 pt-4 pb-9",
+              solid ? "[--quick-corner:0px]" : "px-7 pt-4 pb-9 [--quick-corner:var(--radius-xl)]",
               tintOf(bot.profile.avatar),
             )}
           >
-            <div className="relative h-full [container-type:size]">
+            <div ref={wholeRef} className="relative h-full">
+              {/*
+               * The card's shape alone, under it, casts its shadow: a filter over
+               * the conversation would be drawn again with every change in it.
+               */}
+              {!solid && (
+                <div aria-hidden className="absolute inset-0" style={{ filter: floating.shape }}>
+                  <div
+                    ref={shapeRef}
+                    style={skinColors(botSkin(resolveAvatar(bot.profile.avatar).color))}
+                    className="skin-passes absolute inset-0 bg-(--skin-fill)"
+                  >
+                    <div className="absolute inset-x-0 bottom-0 h-1/2 bg-surface" />
+                  </div>
+                </div>
+              )}
               <section
                 ref={cardRef}
-                className={cn(
-                  "absolute inset-0 overflow-hidden [contain:layout_paint]",
-                  !solid && floats,
-                )}
+                className="absolute inset-0 flex flex-col overflow-hidden [contain:layout_paint]"
               >
-                {/* As tall as the card in place, from its foot up: what the card uncovers as it opens is laid out once. */}
-                <div className="absolute inset-x-0 bottom-0 flex h-[100cqh] flex-col">
-                  <BotHead
-                    ref={headRef}
-                    item={chosen}
-                    shown={shown}
-                    writing={data.draft(target).text !== ""}
-                    onOpenConversation={onOpenConversation}
-                    onClose={onClose}
-                  >
-                    {several && (
-                      <div ref={facesRef} className="flex origin-left px-2 pb-2">
-                        <BotStrip
-                          bots={bots}
-                          roster={roster}
-                          chosen={bot.id}
-                          onChoose={choose}
-                          shown={shown}
-                          within={cardRef}
-                          controls={conversationId}
-                          composer={composerRef}
-                        />
-                      </div>
-                    )}
-                  </BotHead>
-                  <div
-                    className={cn(
-                      "isolate flex min-h-0 flex-1 flex-col bg-surface",
-                      !solid && "rounded-b-xl border-x border-b border-border",
-                    )}
-                  >
-                    <ConnectionLine line={data.connectionLine} onOpenMain={onOpenConversation} />
-                    <div
-                      ref={setConversation}
-                      id={conversationId}
-                      {...(several ? { role: "tabpanel", "aria-label": name } : {})}
-                      className="flex min-h-0 flex-1 flex-col"
-                    >
-                      <QuickConversation
-                        key={bot.id}
-                        item={chosen}
-                        data={data}
-                        intents={conversationIntents}
+                <BotHead
+                  ref={headRef}
+                  item={chosen}
+                  shown={shown}
+                  leaving={leaving}
+                  writing={data.draft(target).text !== ""}
+                  onOpenConversation={onOpenConversation}
+                  onClose={onClose}
+                >
+                  {several && (
+                    <div ref={facesRef} className="flex origin-left px-2 pb-2">
+                      <BotStrip
+                        bots={bots}
+                        roster={roster}
+                        chosen={bot.id}
+                        onChoose={choose}
                         shown={shown}
-                        askedFor={askedFor}
-                        writingFirst={firstMessage.writing}
+                        within={cardRef}
+                        controls={conversationId}
                         composer={composerRef}
-                        onOpenPair={onOpenPair}
-                        onOpenRoom={onOpenRoom}
-                        onOpenBot={choose}
                       />
-                      <div ref={footRef} className="px-2.5 pt-1 pb-2.5">
-                        {seenWindow !== null && (
-                          <WindowChips
-                            view={seenWindow.view}
-                            intents={seenWindow.intents}
-                            botName={name}
-                            {...(seenWindow.initialPreview === undefined
-                              ? {}
-                              : { initialPreview: seenWindow.initialPreview })}
-                          />
-                        )}
-                        <DraftComposer
-                          target={target}
-                          recipient={name}
-                          data={data}
-                          // Put away, it hears nothing: a dictation under way is cancelled.
-                          intents={shown ? intents : { ...intents, dictation: undefined }}
-                          addressing={addressing}
-                          mentionable={mentionable}
-                          suggestion={offeredReply({ _tag: "bot", bot, lastEntry }, view)}
-                          paused={firstMessage.paused}
-                          inputRef={composerRef}
+                    </div>
+                  )}
+                </BotHead>
+                <div
+                  className={cn(
+                    "isolate flex min-h-0 flex-1 flex-col bg-surface",
+                    !solid && "rounded-b-xl border-x border-b border-border",
+                  )}
+                >
+                  <ConnectionLine line={data.connectionLine} onOpenMain={onOpenConversation} />
+                  <div
+                    ref={setConversation}
+                    id={conversationId}
+                    {...(several ? { role: "tabpanel", "aria-label": name } : {})}
+                    className="flex min-h-0 flex-1 flex-col"
+                  >
+                    <QuickConversation
+                      key={bot.id}
+                      item={chosen}
+                      data={data}
+                      intents={conversationIntents}
+                      shown={shown}
+                      askedFor={askedFor}
+                      writingFirst={firstMessage.writing}
+                      composer={composerRef}
+                      onOpenPair={onOpenPair}
+                      onOpenRoom={onOpenRoom}
+                      onOpenBot={choose}
+                    />
+                    <div ref={footRef} className="px-2.5 pt-1 pb-2.5">
+                      {seenWindow !== null && (
+                        <WindowChips
+                          view={seenWindow.view}
+                          intents={seenWindow.intents}
+                          botName={name}
+                          {...(seenWindow.initialPreview === undefined
+                            ? {}
+                            : { initialPreview: seenWindow.initialPreview })}
                         />
-                      </div>
+                      )}
+                      <DraftComposer
+                        target={target}
+                        recipient={name}
+                        data={data}
+                        intents={intents}
+                        away={!shown}
+                        addressing={addressing}
+                        mentionable={mentionable}
+                        suggestion={offeredReply({ _tag: "bot", bot, lastEntry }, view)}
+                        paused={firstMessage.paused}
+                        inputRef={composerRef}
+                      />
                     </div>
                   </div>
-                  {overlay}
                 </div>
+                {overlay}
               </section>
             </div>
           </div>

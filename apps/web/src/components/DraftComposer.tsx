@@ -60,6 +60,8 @@ interface DraftComposerProps {
   readonly suggestion?: SuggestedReply | null;
   /** Why the composer takes nothing for now, as while a new bot writes its first message. */
   readonly paused?: string | null;
+  /** It is put away, as with the window it is in (`Composer`). */
+  readonly away?: boolean;
   readonly inputRef?: RefObject<HTMLDivElement | null>;
 }
 
@@ -78,6 +80,7 @@ export function DraftComposer({
   mentionable,
   suggestion = null,
   paused = null,
+  away = false,
   inputRef,
 }: DraftComposerProps) {
   const draft = data.draft(target);
@@ -132,6 +135,7 @@ export function DraftComposer({
       onOpenFile={intents.openAttachment}
       onSend={() => intents.sendDraft(target, addressing)}
       dictation={intents.dictation}
+      away={away}
       {...(recordScreen ? { onRecordScreen: () => recordScreen(target) } : {})}
       {...(takeToScreen && target._tag === "conversation"
         ? {
